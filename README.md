@@ -13,7 +13,8 @@ Founders run customer discovery interviews, then spend hours re-reading notes, p
 5. **What argues against you:** every piece of counter-evidence and every blind spot (no price mentioned, a lower price named, someone who already solved it, a small sample). You answer each one. Dismissing one needs a written reason, and it is kept in the report.
 6. A **rule-based verdict** (supported, mixed, weak, not enough evidence) computed only from what you accepted, with the rules shown on screen.
 7. **Checkpoint 2:** follow-up questions and an outreach email are drafted. You edit, keep or drop each one and copy it out. **Nothing is ever sent.**
-8. You download a report with every quote, your decisions and your reasons, plus a run log of every model call.
+8. You download a report with every quote, your decisions, your reasons and the email draft, plus a run log of every model call.
+9. **Every analysis saves itself** in your browser. Keep several, switch between them, and export one as a file to share with a teammate, who can import it and carry on.
 
 ![How one run works](docs/architecture.png)
 
@@ -32,9 +33,20 @@ Open http://localhost:3000, press **Load sample: 8 interviews**, then **Run the 
 To see it in the terminal only:
 
 ```bash
-npm run demo:offline
-npm test
+npm run demo:offline   # the whole pipeline on the sample, printed
+npm test               # 23 unit and server tests
 ```
+
+### End-to-end test in a real browser
+
+`scripts/e2e-browser.mjs` drives headless Chrome through the whole founder flow twice: once offline, and once with a stand-in model that also invents a quote, to prove the quote check drops it. It also checks reload, saved analyses, export and import, a wrong import file, and a phone-width layout, and fails on any browser console error.
+
+```bash
+npm i --no-save puppeteer-core @sparticuz/chromium   # or set CHROME_PATH to your Chrome
+npm run test:e2e
+```
+
+Screenshots from that run are in [`docs/screenshots`](docs/screenshots).
 
 ## Use a free model (optional)
 
@@ -72,12 +84,14 @@ You can also copy `.env.example` to `.env`. The server loads it on start. Never 
 | `public/engine/heuristic.js` | Offline extractor |
 | `public/engine/cluster.js` | Theme grouping and model-output checks |
 | `public/engine/analysis.js` | Prices, counter-evidence, blind spots, verdict, report |
+| `public/library.js` | Saved analyses: export, import and checking imported files |
 | `public/engine/prompts.js` | Prompts, limits and output validation |
 | `lib/llm.js` | Groq, Gemini and Ollama clients with retry and fallback |
 | `lib/handlers.js` | Request checks and rate limit |
 | `api/` | Vercel functions |
 | `server.js` | Local server |
-| `test/` | 18 tests (`npm test`) |
+| `test/` | 23 tests (`npm test`) |
+| `scripts/e2e-browser.mjs` | Full flow in headless Chrome (`npm run test:e2e`) |
 
 ## Cost and frugality
 

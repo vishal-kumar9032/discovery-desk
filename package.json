@@ -4,11 +4,14 @@
   "private": true,
   "description": "An AI agent that turns customer interview notes into evidence-backed findings, with the founder approving every finding.",
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.mjs",
-    "demo:offline": "node scripts/run-sample.mjs"
+    "demo:offline": "node scripts/run-sample.mjs",
+    "test:e2e": "node scripts/e2e-browser.mjs"
   },
   "license": "MIT"
 }

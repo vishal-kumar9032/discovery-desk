@@ -7,8 +7,11 @@ import {
 } from './engine/analysis.js';
 import { LIMITS } from './engine/prompts.js';
 import { sample } from './samples/invoices.js';
+import { newId, displayName, summary, exportAnalysis, importAnalysis } from './library.js';
 
-const STORE_KEY = 'discovery-desk:v1';
+const LEGACY_KEY = 'discovery-desk:v1';
+const INDEX_KEY = 'discovery-desk:index:v1';
+const A_KEY = (id) => `discovery-desk:analysis:${id}`;
 const KEY_STORE = 'discovery-desk:model-key';
 const STEPS = [
   { id: 'setup', label: 'Interviews' },
@@ -29,6 +32,10 @@ let running = false;
 
 function freshState() {
   return {
+    id: newId(),
+    name: '',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
     step: 'setup',
     maxStep: 0,
     hypothesis: '',
@@ -52,14 +59,106 @@ function freshState() {
 
 let state = load() || freshState();
 
-function load() {
+/* ---------- Saved analyses (this browser only) ---------- */
+
+function readIndex() {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    return s && s.step ? { ...freshState(), ...s, editing: null, dismissing: null } : null;
+    const x = JSON.parse(localStorage.getItem(INDEX_KEY) || 'null');
+    return x && Array.isArray(x.items) ? x : { currentId: null, items: [] };
+  } catch { return { currentId: null, items: [] }; }
+}
+function readAnalysis(id) {
+  try {
+    const s = JSON.parse(localStorage.getItem(A_KEY(id)) || 'null');
+    if (!s || !s.step) return null;
+    const out = { ...freshState(), ...s, id, editing: null, dismissing: null };
+    // A run interrupted by a reload can't resume: go back to setup.
+    if (out.step === 'run' && !out.runLog) { out.step = 'setup'; out.maxStep = 0; }
+    return out;
   } catch { return null; }
 }
+function load() {
+  const idx = readIndex();
+  if (idx.currentId) {
+    const s = readAnalysis(idx.currentId);
+    if (s) return s;
+  }
+  try { // Move an analysis saved by the first version into the library.
+    const old = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
+    localStorage.removeItem(LEGACY_KEY);
+    if (old && old.step) return { ...freshState(), ...old, editing: null, dismissing: null };
+  } catch { /* ignore */ }
+  const latest = [...idx.items].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return latest ? readAnalysis(latest.id) : null;
+}
+let storageWarned = false;
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
+  const idx = readIndex();
+  const known = idx.items.some((i) => i.id === state.id);
+  const empty = !state.hypothesis.trim() && !state.interviews.length && !state.name.trim();
+  state.updatedAt = Date.now();
+  try {
+    if (!empty || known) {
+      const { editing, dismissing, ...keep } = state;
+      localStorage.setItem(A_KEY(state.id), JSON.stringify(keep));
+      idx.items = [summary(state), ...idx.items.filter((i) => i.id !== state.id)];
+    }
+    idx.currentId = state.id;
+    localStorage.setItem(INDEX_KEY, JSON.stringify(idx));
+    storageWarned = false;
+  } catch {
+    if (!storageWarned) {
+      storageWarned = true;
+      toast('Your browser storage is full, so changes are not being saved. Delete old analyses or export this one.', 6000);
+    }
+  }
+}
+function switchTo(next) {
+  if (running) { toast('Wait for the agent to finish first.'); return false; }
+  state = next;
+  save();
+  closeModal();
+  window.scrollTo({ top: 0 });
+  render();
+  return true;
+}
+function ago(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 60 * 24) return `${Math.round(m / 60)} h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+function fileSlug(name) {
+  return (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'analysis');
+}
+function exportFile(s) {
+  download(`${fileSlug(displayName(s))}.discovery-desk.json`, JSON.stringify(exportAnalysis(s), null, 2), 'application/json');
+}
+function openLibrary() {
+  const items = [...readIndex().items].sort((a, b) => b.updatedAt - a.updatedAt);
+  const stepLabel = Object.fromEntries(STEPS.map((s) => [s.id, s.label]));
+  openModal('Your analyses', `
+    <p class="muted" style="margin-top:0">Each analysis saves itself as you work, in this browser only. Export one to keep a copy or to share it with a teammate.</p>
+    <div class="row">
+      <button class="btn primary sm" data-action="lib-new" type="button">＋ New analysis</button>
+      <label class="btn sm" for="import-file">⤒ Import analysis (.json)</label>
+      <input type="file" id="import-file" accept=".json,application/json" hidden />
+    </div>
+    <ul class="lib-list">
+      ${items.length ? items.map((it) => `
+      <li class="lib-item ${it.id === state.id ? 'current' : ''}">
+        <div class="lib-main">
+          <b>${h(it.name)}</b>
+          <small>${h(stepLabel[it.step] || 'Interviews')} · ${it.interviews} interview${it.interviews === 1 ? '' : 's'}${it.finished ? ' · finished' : ''} · ${h(ago(it.updatedAt))}</small>
+        </div>
+        <div class="row">
+          ${it.id === state.id ? '<span class="chip supports">Open now</span>' : `<button class="btn sm" data-action="lib-open" data-id="${h(it.id)}" type="button">Open</button>`}
+          <button class="btn sm" data-action="lib-export" data-id="${h(it.id)}" type="button" title="Download this analysis as a file">⤓ Export</button>
+          <button class="btn bad sm" data-action="lib-delete" data-id="${h(it.id)}" type="button">Delete</button>
+        </div>
+      </li>`).join('') : '<li class="lib-empty muted">Nothing saved yet. Add a hypothesis or an interview and it saves itself.</li>'}
+    </ul>`);
 }
 function set(patch, { render: doRender = true } = {}) {
   state = { ...state, ...patch };
@@ -68,12 +167,12 @@ function set(patch, { render: doRender = true } = {}) {
 }
 function userKey() { return sessionStorage.getItem(KEY_STORE) || ''; }
 
-function toast(msg) {
+function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), 2200);
+  toast.timer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 function effectiveMode() {
@@ -134,6 +233,9 @@ function renderSetup() {
     <div class="stack">
       <div class="card">
         <div class="card-head"><h2>1. What are you testing?</h2></div>
+        <label class="field">Name this analysis <small>(optional)</small>
+          <input type="text" id="analysis-name" maxlength="80" value="${h(state.name)}" placeholder="e.g. Invoice chasing, round 1" />
+        </label>
         <label class="field">Hypothesis
           <textarea id="hypothesis" rows="3" maxlength="${LIMITS.maxHypothesisChars}" placeholder="e.g. Freelance designers lose 3+ hours a week chasing late invoices and would pay ₹499 a month to automate follow-ups.">${h(state.hypothesis)}</textarea>
           <small>Name the problem, who has it, and the price if you have one in mind. The agent checks evidence for and against it.</small>
@@ -224,7 +326,9 @@ function addInterviews(items) {
   const added = [];
   let ivs = [...state.interviews];
   for (const it of items.slice(0, room)) {
-    const text = String(it.text || '').trim().slice(0, LIMITS.maxInterviewChars);
+    const full = String(it.text || '').trim();
+    if (full.length > LIMITS.maxInterviewChars) toast(`"${String(it.label || 'An interview').slice(0, 40)}" was cut to ${LIMITS.maxInterviewChars.toLocaleString()} characters.`, 5000);
+    const text = full.slice(0, LIMITS.maxInterviewChars);
     if (wordCount(text) < 15) continue;
     state = { ...state, interviews: ivs };
     const id = nextInterviewId();
@@ -275,7 +379,7 @@ function renderRun() {
         ${RUN_STEPS.map((s) => {
           const e = ev[s.id] || {};
           const st = e.status === 'done' ? 'done' : e.status === 'running' ? 'running' : '';
-          let detail = e.detail || '';
+          let detail = h(e.detail || '');
           if (s.id === 'extract') {
             const chips = state.interviews.map((iv) => {
               const x = (e.per || {})[iv.id] || {};
@@ -552,6 +656,7 @@ function renderDecide() {
             <button class="btn sm" data-action="copy-email" type="button">Copy email</button>
             <button class="btn sm" data-action="regen" type="button">↻ Redraft</button>
             <span class="spacer"></span>
+            <button class="btn sm" data-action="export-analysis" type="button" title="Save the whole analysis as a file you can import later">⤓ Analysis (.json)</button>
             <button class="btn primary sm" data-action="download" type="button">⤓ Evidence report (.md)</button>
           </div>
           ${t.reviewMs ? `<div class="callout good" style="margin-top:14px"><span class="ic">✓</span><span>Review complete. Your decisions are in the evidence report.</span></div>` : `<div class="row end" style="margin-top:14px"><button class="btn good" data-action="finish" type="button">✓ I've reviewed these: finish</button></div>`}
@@ -712,9 +817,12 @@ document.addEventListener('click', async (e) => {
 
   switch (a) {
     case 'load-sample':
-      if (state.interviews.length && !confirm('Replace your current interviews and hypothesis with the sample set?')) return;
-      set({ ...freshState(), hypothesis: sample.hypothesis, segment: sample.segment, interviews: sample.interviews.map((i) => ({ ...i })), engine: state.engine });
-      toast('Loaded 8 sample interviews (fictional, written for this demo).');
+    {
+      const hadWork = Boolean(state.hypothesis.trim() || state.interviews.length);
+      const base = hadWork ? freshState() : { ...freshState(), id: state.id };
+      switchTo({ ...base, name: 'Sample: invoice chasing', hypothesis: sample.hypothesis, segment: sample.segment, interviews: sample.interviews.map((i) => ({ ...i })), engine: state.engine });
+      toast(hadWork ? 'Loaded the sample as a new analysis. Your previous one is under Analyses.' : 'Loaded 8 sample interviews (fictional, written for this demo).', 4000);
+    }
       break;
     case 'paste-iv': openPasteModal(); break;
     case 'paste-save': {
@@ -785,6 +893,39 @@ document.addEventListener('click', async (e) => {
       toast('Done. Download the evidence report to keep a record.');
       break;
     }
+    case 'lib-new':
+      if (switchTo({ ...freshState(), engine: state.engine })) toast('New analysis started. Your others are under Analyses.');
+      break;
+    case 'lib-open': {
+      const s = readAnalysis(id);
+      if (!s) { toast('That analysis could not be read.'); break; }
+      switchTo(s);
+      break;
+    }
+    case 'lib-export': {
+      const s = id === state.id ? state : readAnalysis(id);
+      if (s) exportFile(s);
+      break;
+    }
+    case 'lib-delete': {
+      const it = readIndex().items.find((x) => x.id === id);
+      if (!it || !confirm(`Delete "${it.name}"? This can't be undone unless you exported it.`)) break;
+      if (id === state.id && running) { toast('Wait for the agent to finish first.'); break; }
+      localStorage.removeItem(A_KEY(id));
+      const idx = readIndex();
+      idx.items = idx.items.filter((x) => x.id !== id);
+      localStorage.setItem(INDEX_KEY, JSON.stringify(idx));
+      if (id === state.id) {
+        const next = idx.items.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        state = (next && readAnalysis(next.id)) || { ...freshState(), engine: state.engine };
+        save();
+        render();
+      }
+      toast('Deleted.');
+      openLibrary();
+      break;
+    }
+    case 'export-analysis': exportFile(state); break;
     case 'export-log': download('discovery-desk-run-log.json', JSON.stringify({ runLog: state.runLog, drafts: state.drafts?.call || null, dropped: state.dropped }, null, 2), 'application/json'); break;
     default: break;
   }
@@ -804,6 +945,17 @@ document.addEventListener('change', (e) => {
     toast('Merged. Check the combined finding still reads right.');
     return;
   }
+  if (t.id === 'import-file') {
+    const f = t.files?.[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { toast('That file is too big to be a Discovery Desk analysis.'); return; }
+    f.text().then((text) => {
+      const clean = importAnalysis(text);
+      const name = clean.name || `${displayName(clean)} (imported)`;
+      if (switchTo({ ...freshState(), ...clean, name })) toast(`Imported "${name}".`, 3500);
+    }).catch((err) => toast(err.message || 'That file could not be imported.', 5000));
+    return;
+  }
   if (t.id === 'files') {
     const files = [...t.files];
     Promise.all(files.map((f) => f.text().then((text) => ({ label: f.name.replace(/\.(txt|md)$/i, ''), text })))).then(addInterviews);
@@ -818,6 +970,7 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.id === 'analysis-name') { state.name = t.value; save(); return; }
   if (t.id === 'hypothesis' || t.id === 'segment') {
     state[t.id] = t.value;
     save();
@@ -866,17 +1019,7 @@ function openLog() {
   $('#log-drawer').setAttribute('aria-hidden', 'false');
 }
 $('#open-log').addEventListener('click', openLog);
-$('#reset').addEventListener('click', () => {
-  if (running) return;
-  if (!confirm('Start over? This clears the interviews and your decisions in this browser.')) return;
-  const engine = state.engine;
-  state = { ...freshState(), engine };
-  save();
-  render();
-});
-
-// A run interrupted by a page reload can't resume: go back to setup.
-if (state.step === 'run' && !state.runLog) { state.step = 'setup'; state.maxStep = 0; }
+$('#open-library').addEventListener('click', openLibrary);
 
 render();
 fetch('api/status').then((r) => r.json()).then((s) => { server = s; render(); }).catch(() => { /* static hosting: offline only */ });

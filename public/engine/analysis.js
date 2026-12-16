@@ -233,6 +233,9 @@ export function reportMarkdown(state) {
     lines.push(`## Follow-up questions (reviewed by the founder)`, '');
     state.drafts.questions.filter((q) => q.keep !== false).forEach((q, i) => lines.push(`${i + 1}. ${q.question}`));
     lines.push('');
+    if (state.drafts.email?.body) {
+      lines.push(`## Outreach email draft (not sent)`, '', `**Subject:** ${state.drafts.email.subject || ''}`, '', state.drafts.email.body, '');
+    }
   }
   lines.push(`---`, `Generated with Discovery Desk. Every quote above was checked against the interview text; the founder accepted, edited or rejected every finding.`);
   return lines.join('\n');

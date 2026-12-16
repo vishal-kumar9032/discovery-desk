@@ -23,7 +23,8 @@ Discovery Desk takes a hypothesis and 2 to 15 interview transcripts and:
 5. **What argues against you:** every contradicting quote and every blind spot (nobody mentioned price, someone named a lower price, someone already solved it, the sample is small). The founder answers each one; dismissing one needs a written reason.
 6. Gives a **rule-based verdict** (supported, mixed, weak, not enough evidence) from accepted evidence only, and shows the rules.
 7. **Checkpoint 2:** drafts follow-up questions and an outreach email. The founder edits, keeps or drops each draft and copies it out. Nothing is sent by the agent.
-8. Exports a report with every quote, every decision and every dismissal reason, plus a JSON run log of every model call and its token count.
+8. Exports a report with every quote, every decision, every dismissal reason and the email draft, plus a JSON run log of every model call and its token count.
+9. Saves every analysis in the browser as you work. A founder can keep several, switch between them, and export one as a file for a teammate to import.
 
 It also shows the time saved: the measured agent run plus the founder's review time, compared with the founder's own estimate of minutes per interview by hand.
 
@@ -33,7 +34,8 @@ It also shows the time saved: the measured agent run plus the founder's review t
 - The model only does language work: reading a transcript, naming a theme, writing a question. **Code does every check and every count:** quote grounding, grouping validation, the verdict, blind spots and price parsing.
 - Every model step has a fallback to a rules engine, so a failed or rate-limited call never breaks a run. With no key at all, the whole app runs offline.
 - Free models only: Groq's free tier (Llama 3.3 70B, falling back to Llama 3.1 8B on a rate limit), Google AI Studio's free tier (Gemini 2.5 Flash), or Ollama locally.
-- 18 automated tests cover quote grounding, the offline extractor, grouping checks, the verdict, the model clients (retry and fallback) and the server.
+- 23 automated tests cover quote grounding, the offline extractor, grouping checks, the verdict, the model clients (retry and fallback), saved-analysis import checks and the server.
+- An end-to-end test drives headless Chrome through the whole flow, offline and with a stand-in model that invents a quote, and checks that the quote is dropped, that both checkpoints block progress until the founder decides, that the report holds every decision, and that saved analyses survive a reload.
 
 ## Challenges we ran into
 
@@ -106,7 +108,7 @@ The app shows its own estimate on the final screen, using the founder's minutes-
 The agent proposes; the founder decides. There are two hard checkpoints and one required step in between.
 
 - **Checkpoint 1, evidence review.** Every theme starts as pending. The founder accepts, edits (title and a note), rejects, merges or splits it, and can open each quote in its transcript. The Continue button stays disabled until every finding has a decision. Only accepted evidence reaches the verdict.
-- **What argues against you.** Every contradicting quote and blind spot needs one of three answers: noted, this changes my plan, or dismiss. A dismissal needs a written reason, and the reason appears in the report. This is our answer to the Critical Thinking by Design brief: the easiest path through the app goes through the counter-evidence, not around it.
+- **What argues against you.** Every contradicting quote needs one of three answers: noted, this changes my plan, or dismiss. Blind spots are listed beside them. A dismissal needs a written reason, and the reason appears in the report. This is our answer to the Critical Thinking by Design brief: the easiest path through the app goes through the counter-evidence, not around it.
 - **Checkpoint 2, actions.** Questions and the email are drafts. The founder edits, keeps or drops each one and copies it out. The agent has no way to send anything.
 
 **Why a human decides here:** the agent can find and count what was said, but it cannot know which customer is in the target segment, which complaint matters strategically, or whether a lower price is a dealbreaker. Those calls carry the risk of building the wrong product, so they stay with the founder.
@@ -115,7 +117,7 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 
 ## Responsible AI
 
-**Data.** Interviews contain personal data. The app asks for none it does not need; we recommend removing names and getting interviewees' consent before pasting. Data stays in the browser's local storage until the founder presses Start over. The server keeps no interview text and has no database. With a hosted model, the text is sent to that provider (Groq or Google) for processing under their terms; founders who cannot accept that can use Ollama or offline mode.
+**Data.** Interviews contain personal data. The app asks for none it does not need; we recommend removing names and getting interviewees' consent before pasting. Analyses are saved in the browser's local storage until the founder deletes them under Analyses. An exported analysis file holds the interview text, so it should be shared with the same care. The server keeps no interview text and has no database. With a hosted model, the text is sent to that provider (Groq or Google) for processing under their terms; founders who cannot accept that can use Ollama or offline mode.
 
 **Privacy.** A founder's own model key stays in their browser tab (sessionStorage) and is sent only with their requests. Server keys are environment variables and never reach the browser.
 
@@ -133,7 +135,9 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 | The model invents or paraphrases a quote | Code repairs it to the real sentence or drops it, and lists it in the run log |
 | The model returns broken JSON or a bad grouping | Output is validated; bad parts are dropped and the rules engine fills the gap |
 | Rate limit or provider outage | Retry, then a smaller model, then the rules engine for that step; the run log says which |
-| Very long or too many interviews | Rejected with a clear message before any call (15 interviews, 20,000 characters each) |
+| Very long or too many interviews | Limited before any call (15 interviews, 20,000 characters each), with a message saying what was cut |
+| A wrong or edited analysis file is imported | Refused with a clear message, or rebuilt from allowed values only |
+| Browser storage is full | The founder is told that changes are not being saved and can export or delete analyses |
 | Interviewer's words mistaken for the customer's | Quotes from interviewer turns are rejected |
 
 ## Test access for judges
@@ -148,5 +152,6 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 4. In **What argues against you**, answer each item. Try **Dismiss** and see that it needs a reason.
 5. On the decision screen, read the verdict and its rules, change the minutes-per-interview figure to see the time saved, edit or drop a draft question, and copy the email.
 6. Open **Run log** (top right) to see every model call, its tokens, and any dropped quote. Download the evidence report.
+7. Open **Analyses** (top right). The finished analysis is saved there. Start a new one, then reopen the first, or export it and import it back.
 
 **To run it locally instead:** `git clone`, `npm start`, open http://localhost:3000. No install and no key needed (offline mode). See the README to add a free key.

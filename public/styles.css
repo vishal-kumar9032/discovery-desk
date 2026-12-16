@@ -108,6 +108,12 @@ code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 main { max-width: 1120px; margin: 0 auto; padding: 26px 22px 120px; outline: none; }
 .grid-2 { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; align-items: start; }
 .stack { display: grid; gap: 18px; }
+@media (max-width: 1440px) and (min-width: 901px) {
+  .brand-sub { display: none; }
+  .stepper { flex-wrap: nowrap; }
+  .step { padding-left: 8px; padding-right: 8px; }
+  .step-sep { width: 8px; }
+}
 @media (max-width: 900px) {
   .topbar { grid-template-columns: 1fr auto; }
   .stepper { grid-column: 1 / -1; order: 3; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
@@ -337,3 +343,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .noscript { padding: 40px; text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Saved analyses */
+.lib-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
+.lib-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.lib-item.current { border-color: var(--accent); background: var(--accent-soft); }
+.lib-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.lib-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-empty { padding: 14px; text-align: center; }
+label.btn { cursor: pointer; }
