@@ -1,0 +1,14 @@
+{
+  "name": "discovery-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An AI agent that turns customer interview notes into evidence-backed findings, with the founder approving every finding.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.mjs",
+    "demo:offline": "node scripts/run-sample.mjs"
+  },
+  "license": "MIT"
+}

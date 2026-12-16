@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Discovery Desk · customer interviews to evidence, with you in charge</title>
+  <meta name="description" content="An AI agent that turns customer interview notes into evidence-backed findings. The founder accepts, edits or rejects every finding before it counts." />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="28" height="28" />
+      <div>
+        <div class="brand-name">Discovery Desk</div>
+        <div class="brand-sub">Interviews in. Evidence out. You decide.</div>
+      </div>
+    </div>
+    <nav class="stepper" id="stepper" aria-label="Progress"></nav>
+    <div class="top-actions">
+      <span class="pill" id="engine-pill" title="Which engine reads your interviews"></span>
+      <button class="btn ghost sm" id="open-log" type="button">Run log</button>
+      <button class="btn ghost sm" id="reset" type="button">Start over</button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="Run log">
+    <div class="drawer-head">
+      <h2>Run log</h2>
+      <button class="icon-btn" data-close-drawer type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body" id="log-body"></div>
+  </aside>
+
+  <div class="modal" id="modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button class="icon-btn" data-close-modal type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Discovery Desk needs JavaScript to run.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
