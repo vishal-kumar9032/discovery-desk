@@ -30,7 +30,7 @@ cd discovery-desk
 npm start
 ```
 
-Open http://localhost:3000, press **Load sample: 8 interviews**, then **Run the agent**. With no key it runs the **offline rules engine**, so every step works without any model.
+Open http://localhost:3000, press **Load sample: 8 interviews**, then **Analyze interviews**. With no key it runs the **offline rules engine**, so every step works without any model.
 
 To see it in the terminal only:
 
@@ -52,7 +52,7 @@ Screenshots from that run are in [`docs/screenshots`](docs/screenshots).
 
 ## Use a free model (optional)
 
-The app is better with a model: fewer, cleaner themes and better drafts. All supported models are free.
+The app is better with a model: it reads nuance the keyword rules miss and writes better drafts. All supported models are free.
 
 | Option | How |
 | --- | --- |

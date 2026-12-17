@@ -1,7 +1,8 @@
 // Grouping findings into themes. Two paths:
 //  - applyGroups(): checks a model's proposed grouping (every finding used once,
 //    no mixing of types) and turns it into themes.
-//  - clusterFindings(): a TF-IDF + average-linkage fallback that needs no model.
+//  - clusterFindings(): a no-model fallback: named rule buckets first, then
+//    TF-IDF + average-linkage for whatever fits no bucket.
 
 import { tokens } from './text.js';
 
@@ -77,11 +78,45 @@ function clusterOneType(findings, threshold) {
   return groups.map((g) => g.ids);
 }
 
+// Rule buckets for the offline engine: a finding goes to the first bucket whose
+// test it passes, so themes get plain names instead of a raw quote. Anything that
+// fits no bucket is grouped by text similarity.
+const BUCKETS = {
+  pain: [
+    ['Not a real problem for them', (f) => f.stance === 'contradicts'],
+    ['Keeps having to follow up or remind people', (f) => /\b(chas\w*|remind\w*|follow(ing|s|ed)? up|forg[eo]t\w*|nudg\w*)\b/i.test(f.quote)],
+    ['Things come in late', (f) => /\b(late|delay\w*|overdue|wait\w*|pay after|\d+ days)\b/i.test(f.quote)],
+    ['Stressful or unpleasant to deal with', (f) => /\b(hate|worst|awful|horrible|miserable|nightmare|painful|frustrat\w*|annoy\w*|stress\w*|awkward|angry|mess|embarrass\w*|mental load)\b/i.test(f.quote)],
+    ['Takes real time', (f) => /\b\d+(\.\d+)?\s*(hours?|hrs?|minutes?|mins?)\b|\b(every (week|day|monday|month)|all the time)\b/i.test(f.quote)],
+    ['Costs them money', (f) => /(₹|\$|€)\s?\d|\b(rupees|dollars|euros|lose money|cash)\b/i.test(f.quote)],
+  ],
+  workaround: [
+    ['Has already given up on the problem', (f) => f.stance === 'contradicts'],
+    ['Tried another tool or changed how they work', (f) => /\b(tried|switched|moved|changed|signed up|zoho|razorpay|stripe|paypal|quickbooks|tally|app for)\b/i.test(f.quote)],
+    ['Tracks it by hand in a spreadsheet, notes or board', (f) => /\b(spreadsheet|excel|sheets?|notion|board|notes?( app)?|screenshots?|calendar|trello|list)\b/i.test(f.quote)],
+    ['Handles it manually with emails or messages', (f) => /\b(e-?mails?|whatsapp|messages?|texts?|calls?|copy[- ]paste)\b/i.test(f.quote)],
+  ],
+  wtp: [
+    ['Would pay at or near your price', (f) => f.stance === 'supports'],
+    ["Won't pay, or wants a lower price", (f) => f.stance === 'contradicts'],
+    ['Talked about price, no clear answer', () => true],
+  ],
+};
+
 export function clusterFindings(findings, { threshold = 0.22 } = {}) {
   const groups = [];
   for (const type of TYPE_ORDER) {
     const ofType = findings.filter((f) => f.type === type);
-    for (const ids of clusterOneType(ofType, threshold)) groups.push({ ids, title: null });
+    const buckets = new Map();
+    const rest = [];
+    for (const f of ofType) {
+      const hit = (BUCKETS[type] || []).find(([, test]) => test(f));
+      if (!hit) { rest.push(f); continue; }
+      if (!buckets.has(hit[0])) buckets.set(hit[0], []);
+      buckets.get(hit[0]).push(f.id);
+    }
+    for (const [title, ids] of buckets) groups.push({ ids, title });
+    for (const ids of clusterOneType(rest, threshold)) groups.push({ ids, title: null });
   }
   return buildThemes(groups, findings, 'rules');
 }
@@ -112,7 +147,7 @@ export function applyGroups(proposed, findings) {
   if (missing.length) {
     problems.push(`${missing.length} finding(s) left out by the model were grouped by rules`);
     const extra = clusterFindings(missing);
-    for (const t of extra) groups.push({ ids: t.findingIds, title: null });
+    for (const t of extra) groups.push({ ids: t.findingIds, title: t.title });
   }
   return { themes: buildThemes(groups, findings, 'ai'), problems };
 }

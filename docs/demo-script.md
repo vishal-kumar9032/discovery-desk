@@ -13,7 +13,7 @@ Press **Load sample: 8 interviews**. Point at the hypothesis.
 > "Here's a hypothesis: freelance designers lose three hours a week chasing invoices and would pay 499 rupees a month for a tool. Eight interviews, all fictional for this demo. The engine is a free Llama model on Groq's free tier."
 
 **0:35 to 0:55. The run**
-Press **Run the agent**. Let the timeline fill.
+Press **Analyze interviews**. Let the timeline fill.
 > "For each interview, the agent pulls out pains, workarounds and what people would pay, each with an exact quote. Then code checks every quote against the transcript. If the model made one up, it's dropped. You can see it here."
 Point at the dropped-quote count.
 

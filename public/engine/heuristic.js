@@ -37,6 +37,9 @@ const NEGATIVE = [
   /\b(happy with|works fine|goes away|does the job)\b/i,
 ];
 
+const EMOTION = /\b(hate|worst|awful|horrible|miserable|nightmare|painful|frustrat\w*|annoy\w*|stress\w*|awkward|angry|mess|embarrass\w*|mental load)\b/i;
+const TIME = /\b\d+(\.\d+)?\s*(hours?|hrs?|days?|minutes?|mins?)\b|\b(every (week|day|monday|month)|all the time)\b/i;
+
 function score(sentence, rules) {
   let s = 0;
   for (const [re, w] of rules) if (re.test(sentence)) s += w;
@@ -51,7 +54,7 @@ function stanceFor(type, sentence, hypTokens, target) {
   }
   const overlap = tokens(sentence).filter((t) => hypTokens.has(t)).length;
   if (negative) return 'contradicts';
-  if (type === 'pain' && overlap >= 1) return 'supports';
+  if (type === 'pain' && (overlap >= 1 || EMOTION.test(sentence) || TIME.test(sentence))) return 'supports';
   if (type === 'wtp' && /\b(yes|happily|fine|would|probably|right)\b/i.test(sentence)) return 'supports';
   return 'neutral';
 }
@@ -69,11 +72,13 @@ export function extractHeuristic(interview, hypothesis) {
   const sents = intervieweeSentences(interview.text);
   const scored = [];
   for (const s of sents) {
-    const scores = Object.fromEntries(Object.entries(CUES).map(([k, rules]) => [k, score(s.text, rules)]));
+    const cues = Object.fromEntries(Object.entries(CUES).map(([k, rules]) => [k, score(s.text, rules)]));
+    const scores = { ...cues };
     const topic = QUESTION_TOPIC.find(([, re]) => re.test(s.question || ''));
     if (topic) scores[topic[0]] += s.firstInTurn ? 3 : 1;
     const [type, best] = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
-    if (best < 3) continue;
+    // The sentence itself has to say something of that type; the question alone isn't enough.
+    if (best < 3 || cues[type] < 2) continue;
     scored.push({ type, best, s });
   }
   const perType = { pain: [], workaround: [], wtp: [] };

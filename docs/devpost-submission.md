@@ -91,7 +91,7 @@ The browser runs the pipeline: setup, extract, ground, group, checkpoint 1, coun
 
 | | By hand | With Discovery Desk |
 | --- | --- | --- |
-| Reading and pulling quotes | [minutes] | Agent run: [seconds] |
+| Reading and pulling quotes | [minutes] | Analysis: [seconds] |
 | Grouping and counting | [minutes] | Included in the run |
 | Reviewing and deciding | [minutes] | Checkpoint 1 + 2: [minutes] |
 | Writing follow-up questions and email | [minutes] | Editing drafts: [minutes] |
@@ -123,7 +123,7 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 
 **Limitations.**
 - English transcripts work best. Others may work with a model but are not tested.
-- The offline rules engine finds more, smaller themes than a model and needs more merging.
+- The offline rules engine sorts findings into fixed, plainly named themes using keyword rules. It misses nuance a model catches and can put a quote in the wrong theme, which is why every theme goes through your review.
 - Price parsing understands ₹, Rs, $, € and common number words. It can miss prices written in other ways.
 - The verdict summarises accepted evidence; it is not a market forecast. With fewer than 3 interviews it says there is not enough evidence.
 
@@ -147,7 +147,7 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 
 **Five-minute test:**
 1. Open the demo and press **Load sample: 8 interviews**. These are fictional interviews about freelance designers chasing late invoices.
-2. Leave the engine on the default and press **Run the agent**. Watch each interview get read and each quote checked.
+2. Leave the engine on the default and press **Analyze interviews**. Watch each interview get read and each quote checked.
 3. At **Checkpoint 1**, open a quote to see it highlighted in its transcript. Accept a few themes, reject one, edit one, and merge two that say the same thing. Note that Continue stays disabled until everything has a decision.
 4. In **What argues against you**, answer each item. Try **Dismiss** and see that it needs a reason.
 5. On the decision screen, read the verdict and its rules, change the minutes-per-interview figure to see the time saved, edit or drop a draft question, and copy the email.

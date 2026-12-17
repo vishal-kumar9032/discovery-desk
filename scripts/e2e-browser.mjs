@@ -75,7 +75,7 @@ async function fullFlow(page, label) {
   await page.goto(base, { waitUntil: 'networkidle0' });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'networkidle0' });
-  assert.match(await text(page), /Turn interview notes into evidence/);
+  assert.match(await text(page), /Check a startup idea against your customer interviews/);
   await shot(page, '1-setup-empty');
 
   await click(page, '[data-action="load-sample"]');
@@ -84,7 +84,7 @@ async function fullFlow(page, label) {
   await shot(page, '2-setup-sample');
 
   await click(page, '[data-action="run"]');
-  await page.waitForFunction(() => /The agent is done/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  await page.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText), { timeout: 30000 });
   const runText = await text(page);
   log('agent run finished');
   await shot(page, '3-run-done');
@@ -107,7 +107,7 @@ async function fullFlow(page, label) {
   await click(page, `[data-action="edit"][data-id="${firstId}"]`);
   await page.waitForSelector('#edit-title');
   await page.$eval('#edit-title', (el) => { el.value = ''; });
-  await page.type('#edit-title', 'Clients pay weeks late (edited by founder)');
+  await page.type('#edit-title', 'Chasing clients for money feels awkward');
   await click(page, `[data-action="save-edit"][data-id="${firstId}"]`);
   const ids = await page.$$eval('[data-action="accept"]', (bs) => bs.map((b) => b.dataset.id));
   await click(page, `[data-action="reject"][data-id="${ids[1]}"]`);
@@ -123,7 +123,7 @@ async function fullFlow(page, label) {
     await click(page, `[data-action="accept"][data-id="${pending[0]}"]`);
   }
   assert.equal(await continueDisabled(), false);
-  assert.match(await text(page), /edited by founder/);
+  assert.match(await text(page), /Chasing clients for money feels awkward/);
   log('edited, rejected and accepted every finding');
   await shot(page, '5-review');
 
@@ -146,7 +146,7 @@ async function fullFlow(page, label) {
   await click(page, '[data-action="to-decide"]');
   await page.waitForSelector('.verdict');
   const verdictText = await page.$eval('.verdict', (el) => el.innerText);
-  log(`verdict: ${verdictText.split('\n')[0]}`);
+  log(`verdict: ${verdictText.split('\n').filter(Boolean)[1]}`);
   await click(page, '[data-action="draft"]');
   await page.waitForSelector('#email-body', { timeout: 20000 });
   await page.$eval('#email-subject', (el) => { el.value = ''; });
@@ -161,7 +161,7 @@ async function fullFlow(page, label) {
   await click(page, '[data-action="download"]');
   const report = readFileSync(await waitFile(page.downloads, /evidence\.md$/), 'utf8');
   assert.match(report, /Retainer clients are outside our segment/);
-  assert.match(report, /edited by founder/);
+  assert.match(report, /Chasing clients for money feels awkward/);
   assert.match(report, /Quick follow-up on invoices/);
   log('evidence report downloaded with the dismissal reason, the edit and the email');
 

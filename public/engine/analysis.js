@@ -60,7 +60,7 @@ export function blindSpots(state) {
     spots.push({
       kind: 'missing-price',
       text: `${noWtp.length} of ${n} interviews say nothing about price.`,
-      detail: noWtp.map((i) => label(i.id)).join(', '),
+      detail: noWtp.map((i) => label(i.id)).join('; '),
     });
   }
 
@@ -69,7 +69,7 @@ export function blindSpots(state) {
     spots.push({
       kind: 'no-support',
       text: `${silent.length} of ${n} interviews give no support to the hypothesis at all.`,
-      detail: silent.map((i) => label(i.id)).join(', '),
+      detail: silent.map((i) => label(i.id)).join('; '),
     });
   }
 
@@ -83,7 +83,7 @@ export function blindSpots(state) {
       spots.push({
         kind: 'price-below',
         text: `${below.length} interviewee${below.length > 1 ? 's' : ''} named a price below your ${fmtPrice(target)}.`,
-        detail: below.map(label).join(', '),
+        detail: below.map(label).join('; '),
       });
     }
   }
@@ -94,7 +94,7 @@ export function blindSpots(state) {
     spots.push({
       kind: 'already-solved',
       text: `${who.length} interviewee${who.length > 1 ? 's have' : ' has'} a workaround that already removes the problem.`,
-      detail: who.join(', '),
+      detail: who.join('; '),
     });
   }
 

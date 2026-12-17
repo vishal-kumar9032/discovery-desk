@@ -15,7 +15,7 @@ const A_KEY = (id) => `discovery-desk:analysis:${id}`;
 const KEY_STORE = 'discovery-desk:model-key';
 const STEPS = [
   { id: 'setup', label: 'Interviews' },
-  { id: 'run', label: 'Agent run' },
+  { id: 'run', label: 'Analysis' },
   { id: 'review', label: 'Review', human: true },
   { id: 'challenge', label: 'Challenge' },
   { id: 'decide', label: 'Decide', human: true },
@@ -114,7 +114,7 @@ function save() {
   }
 }
 function switchTo(next) {
-  if (running) { toast('Wait for the agent to finish first.'); return false; }
+  if (running) { toast('Wait for the analysis to finish first.'); return false; }
   state = next;
   save();
   closeModal();
@@ -141,8 +141,8 @@ function openLibrary() {
   openModal('Your analyses', `
     <p class="muted" style="margin-top:0">Each analysis saves itself as you work, in this browser only. Export one to keep a copy or to share it with a teammate.</p>
     <div class="row">
-      <button class="btn primary sm" data-action="lib-new" type="button">＋ New analysis</button>
-      <label class="btn sm" for="import-file">⤒ Import analysis (.json)</label>
+      <button class="btn primary sm" data-action="lib-new" type="button">New analysis</button>
+      <label class="btn sm" for="import-file">Import analysis (.json)</label>
       <input type="file" id="import-file" accept=".json,application/json" hidden />
     </div>
     <ul class="lib-list">
@@ -154,7 +154,7 @@ function openLibrary() {
         </div>
         <div class="row">
           ${it.id === state.id ? '<span class="chip supports">Open now</span>' : `<button class="btn sm" data-action="lib-open" data-id="${h(it.id)}" type="button">Open</button>`}
-          <button class="btn sm" data-action="lib-export" data-id="${h(it.id)}" type="button" title="Download this analysis as a file">⤓ Export</button>
+          <button class="btn sm" data-action="lib-export" data-id="${h(it.id)}" type="button" title="Download this analysis as a file">Export</button>
           <button class="btn bad sm" data-action="lib-delete" data-id="${h(it.id)}" type="button">Delete</button>
         </div>
       </li>`).join('') : '<li class="lib-empty muted">Nothing saved yet. Add a hypothesis or an interview and it saves itself.</li>'}
@@ -206,7 +206,7 @@ function renderHeader() {
     const cls = i === cur ? 'current' : i <= state.maxStep ? 'done' : '';
     const sep = i ? '<span class="step-sep" aria-hidden="true"></span>' : '';
     return `${sep}<button class="step ${cls}" data-goto="${s.id}" type="button" ${i <= state.maxStep && !running ? '' : 'disabled'} ${i === cur ? 'aria-current="step"' : ''}>
-      <span class="num">${i < cur || (i <= state.maxStep && i !== cur) ? '✓' : i + 1}</span>${h(s.label)}${s.human ? ' <span class="hand" title="Human checkpoint">✋</span>' : ''}
+      <span class="num">${i < cur || (i <= state.maxStep && i !== cur) ? '✓' : i + 1}</span>${h(s.label)}${s.human ? ' <span class="you" title="You decide at this step">you</span>' : ''}
     </button>`;
   }).join('');
   const pill = $('#engine-pill');
@@ -225,9 +225,8 @@ function renderSetup() {
   const calls = ivs.length ? ivs.length + 2 : 0;
   return `
   <section class="hero">
-    <div class="eyebrow">Customer discovery, minus the copy-paste</div>
-    <h1>Turn interview notes into evidence you can defend.</h1>
-    <p>Discovery Desk reads your customer interviews, pulls out pains, workarounds and what people would pay, ties every finding to an exact quote, and counts how many people said it. Nothing counts until you approve it, and it shows you what argues against your idea.</p>
+    <h1>Check a startup idea against your customer interviews</h1>
+    <p>Paste your interview notes and the idea you're testing. You get pains, workarounds and prices, each tied to an exact quote and counted by interview. You approve every finding, and you see what argues against you.</p>
   </section>
   <div class="grid-2">
     <div class="stack">
@@ -238,7 +237,7 @@ function renderSetup() {
         </label>
         <label class="field">Hypothesis
           <textarea id="hypothesis" rows="3" maxlength="${LIMITS.maxHypothesisChars}" placeholder="e.g. Freelance designers lose 3+ hours a week chasing late invoices and would pay ₹499 a month to automate follow-ups.">${h(state.hypothesis)}</textarea>
-          <small>Name the problem, who has it, and the price if you have one in mind. The agent checks evidence for and against it.</small>
+          <small>Name the problem, who has it, and the price if you have one in mind. Discovery Desk looks for evidence for and against it.</small>
         </label>
         <label class="field">Customer segment <small>(optional)</small>
           <input type="text" id="segment" maxlength="300" value="${h(state.segment)}" placeholder="e.g. Independent designers billing Indian and overseas clients" />
@@ -258,56 +257,55 @@ function renderSetup() {
               <div class="iv-preview">${h(iv.text.slice(0, 160))}</div>
             </div>
             <div class="row">
-              <button class="icon-btn" data-action="view-iv" data-id="${h(iv.id)}" type="button" title="View">👁</button>
-              <button class="icon-btn" data-action="remove-iv" data-id="${h(iv.id)}" type="button" title="Remove" aria-label="Remove ${h(iv.id)}">✕</button>
+              <button class="icon-btn" data-action="view-iv" data-id="${h(iv.id)}" type="button" title="Read the interview">View</button>
+              <button class="icon-btn" data-action="remove-iv" data-id="${h(iv.id)}" type="button" title="Remove" aria-label="Remove ${h(iv.id)}">Remove</button>
             </div>
           </div>`).join('')}</div>`
         : `<div class="empty"><b>No interviews yet.</b><br/>Paste notes or transcripts, drop .txt or .md files here, or load the sample set.</div>`}
         <div class="row">
-          <button class="btn" data-action="paste-iv" type="button">＋ Paste interview</button>
-          <label class="btn" style="cursor:pointer">⤒ Upload .txt / .md<input type="file" id="files" accept=".txt,.md,text/plain,text/markdown" multiple hidden /></label>
+          <button class="btn" data-action="paste-iv" type="button">Paste interview</button>
+          <label class="btn" style="cursor:pointer">Upload .txt or .md<input type="file" id="files" accept=".txt,.md,text/plain,text/markdown" multiple hidden /></label>
           ${ivs.length ? '<span class="spacer"></span><button class="btn ghost sm" data-action="clear-iv" type="button">Clear all</button>' : ''}
         </div>
-        <p class="faint" style="margin:10px 0 0;font-size:.82rem">Tip: label speakers like <code>Interviewer:</code> and <code>Priya:</code>. The agent only quotes the customer, never the interviewer.</p>
+        <p class="faint" style="margin:10px 0 0;font-size:.82rem">Label speakers like <code>Interviewer:</code> and <code>Priya:</code> so only the customer's words are quoted.</p>
       </div>
     </div>
 
     <div class="stack">
       <div class="card">
-        <div class="card-head"><h2>3. Engine</h2></div>
+        <div class="card-head"><h2>3. How to read them</h2></div>
         <label class="engine-opt ${sel === 'auto' ? 'sel' : ''} ${aiAvail ? '' : 'disabled'}">
           <input type="radio" name="engine" value="auto" ${sel === 'auto' ? 'checked' : ''} ${aiAvail ? '' : 'disabled'} />
-          <span><b>Free AI model on this server</b>
-          <small>${aiAvail ? `${h(server.ai.model)} via ${h(server.ai.plan)}.` : 'Not set up on this server. Pick one of the other options.'}</small></span>
+          <span><b>Groq model on this server</b>
+          <small>${aiAvail ? `${h(server.ai.model)} via ${h(server.ai.plan)}.` : 'No key is set on this server yet. Use your own key or the offline rules.'}</small></span>
         </label>
         <label class="engine-opt ${sel === 'byo' ? 'sel' : ''}">
           <input type="radio" name="engine" value="byo" ${sel === 'byo' ? 'checked' : ''} />
-          <span><b>Use my own free key</b>
-          <small>A free Groq (gsk_…) or Gemini (AIza…) key. Kept in this browser tab only and passed straight to the model.</small>
+          <span><b>My own free key</b>
+          <small>A Groq (gsk_…) or Gemini (AIza…) key. Kept in this tab only and sent with each request, never stored on the server.</small>
           ${sel === 'byo' ? `<input type="password" id="byo-key" autocomplete="off" placeholder="Paste a free Groq or Gemini key" value="${h(userKey())}" style="margin-top:8px" />` : ''}
           </span>
         </label>
         <label class="engine-opt ${sel === 'offline' ? 'sel' : ''}">
           <input type="radio" name="engine" value="offline" ${sel === 'offline' ? 'checked' : ''} />
-          <span><b>Offline rules (no AI)</b>
-          <small>Keyword and question rules in your browser. Rougher, but free, private and instant. Good for a quick look.</small></span>
+          <span><b>Offline rules</b>
+          <small>Keyword rules that run in your browser. Rougher than a model, but instant and private.</small></span>
         </label>
-        <div class="callout" style="margin-top:12px">
-          <span class="ic">🪙</span>
+        <div class="note" style="margin-top:12px">
           <span>${effectiveMode() === 'ai'
-            ? `About <b>${calls} model calls</b> for ${ivs.length || 'your'} interviews: one per interview, one to group findings, one to draft follow-ups. Counting, quote checks and the verdict are plain code.`
-            : 'No model calls. Everything runs in your browser.'}</span>
+            ? `${calls} model calls for ${ivs.length || 'your'} interviews: one per interview, one to group, one to draft follow-ups. Quote checks, counting and the verdict are plain code.`
+            : 'No model calls. Everything runs in this browser.'}</span>
         </div>
       </div>
       <div class="card">
         <div class="row between">
           <div>
-            <b>Ready?</b>
+            <b>Run</b>
             <div class="muted" style="font-size:.88rem">${canRun ? `${ivs.length} interview${ivs.length > 1 ? 's' : ''} · ${h(engineLabel())}` : 'Add a hypothesis and at least one interview.'}</div>
           </div>
-          <button class="btn primary lg" data-action="run" type="button" ${canRun ? '' : 'disabled'}>Run the agent →</button>
+          <button class="btn primary lg" data-action="run" type="button" ${canRun ? '' : 'disabled'}>Analyze interviews</button>
         </div>
-        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Discovery Desk never contacts anyone. Your interviews go only to the engine you picked, and your work stays in this browser.</p>
+        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Nothing is sent to anyone. Interviews go only to the model you picked, and your work is saved in this browser.</p>
       </div>
     </div>
   </div>`;
@@ -369,9 +367,8 @@ function renderRun() {
   const done = !running && state.runLog;
   return `
   <section class="hero">
-    <div class="eyebrow">Agent run</div>
-    <h1>${done ? 'The agent is done. Your turn.' : 'Reading your interviews…'}</h1>
-    <p>${h(engineLabel())}. Each step is shown as it happens. Quotes that can't be found in the interview are dropped before you see them.</p>
+    <h1>${done ? 'Analysis finished' : 'Reading your interviews…'}</h1>
+    <p>${h(engineLabel())}. Any quote that isn't found word for word in its interview is dropped before you see it.</p>
   </section>
   <div class="grid-2">
     <div class="card">
@@ -390,7 +387,7 @@ function renderRun() {
             detail = `<div class="iv-chips">${chips}</div>`;
           }
           if (s.id === 'ground' && e.status === 'done') detail = `${e.exact} exact · ${e.repaired} matched to the source sentence · <b>${e.dropped} dropped</b> as not found`;
-          if (s.id === 'group' && e.status === 'done') detail = `${e.themes} themes, grouped by ${e.by === 'ai' ? 'the model, then checked by code' : 'rules (text similarity)'}`;
+          if (s.id === 'group' && e.status === 'done') detail = `${e.themes} themes, grouped by ${e.by === 'ai' ? 'the model, then checked by code' : 'keyword rules'}`;
           if (s.id === 'handoff' && e.status === 'done') detail = 'Nothing counts until you accept it.';
           return `<li class="tl-item ${st}"><span class="tl-icon">${st === 'done' ? '✓' : st === 'running' ? '' : '·'}</span>
             <div><div class="tl-title">${h(s.title)}</div><div class="tl-detail">${detail}</div></div></li>`;
@@ -404,14 +401,14 @@ function renderRun() {
           <div class="stat"><b>${state.findings.length}</b><span>quotes kept</span></div>
           <div class="stat"><b>${state.themes.length}</b><span>findings to review</span></div>
           <div class="stat"><b>${state.dropped.length}</b><span>quotes dropped</span></div>
-          <div class="stat"><b>${fmtMs(state.runLog.ms)}</b><span>agent time</span></div>
+          <div class="stat"><b>${fmtMs(state.runLog.ms)}</b><span>run time</span></div>
         </div>
-        ${state.runLog.notes.length ? `<div class="callout warn" style="margin-top:12px"><span class="ic">⚠️</span><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
+        ${state.runLog.notes.length ? `<div class="note warn" style="margin-top:12px"><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
         <div class="row end" style="margin-top:16px">
-          <button class="btn primary lg" data-goto="review" type="button">Review ${state.themes.length} findings →</button>
+          <button class="btn primary lg" data-goto="review" type="button">Review ${state.themes.length} findings</button>
         </div>
       </div>` : `
-      <div class="card"><div class="callout"><span class="ic">⏳</span><span>${effectiveMode() === 'ai' ? 'Free-tier models can be slow when busy. If a call fails, that interview is read by the rules engine instead, and the run log says so.' : 'Running in your browser.'}</span></div></div>`}
+      <div class="card"><div class="note"><span>${effectiveMode() === 'ai' ? 'Free-tier models can be slow when busy. If a call fails, that interview is read by the rules engine instead, and the run log says so.' : 'Running in your browser.'}</span></div></div>`}
     </div>
   </div>`;
 }
@@ -471,7 +468,7 @@ function themeCard(t) {
       <span class="chip ${t.stance}" title="Relative to your hypothesis">${h(STANCE_NAME[t.stance])}</span>
       <span class="count"><span class="dots">${state.interviews.map((iv) => `<i class="${t.interviewIds.includes(iv.id) ? 'on' : ''}" title="${h(iv.id)}"></i>`).join('')}</span>${t.interviewIds.length} of ${n} interviews</span>
       <span class="spacer"></span>
-      ${t.status !== 'pending' ? `<span class="chip ${t.status === 'accepted' ? 'supports' : 'contradicts'}">${t.status === 'accepted' ? '✓ Accepted' : '✕ Rejected'}</span>` : ''}
+      ${t.status !== 'pending' ? `<span class="chip ${t.status === 'accepted' ? 'supports' : 'contradicts'}">${t.status === 'accepted' ? 'Accepted' : 'Rejected'}</span>` : ''}
     </div>
     ${editing ? `
       <div class="edit-box">
@@ -480,7 +477,7 @@ function themeCard(t) {
         <div class="row"><button class="btn primary sm" data-action="save-edit" data-id="${h(t.id)}" type="button">Save and accept</button><button class="btn sm" data-action="cancel-edit" type="button">Cancel</button></div>
       </div>` : `
       <div class="theme-title">${h(t.title)}${t.title !== t.originalTitle ? '<span class="edited">edited by you</span>' : ''}</div>
-      ${t.note ? `<div class="muted" style="font-size:.86rem;margin:-4px 0 8px">📝 ${h(t.note)}</div>` : ''}`}
+      ${t.note ? `<div class="muted" style="font-size:.86rem;margin:-4px 0 8px">Note: ${h(t.note)}</div>` : ''}`}
     <div class="ev-list">
       ${t.findingIds.map((id) => byId.get(id)).filter(Boolean).map((f) => {
         const iv = state.interviews.find((i) => i.id === f.interviewId);
@@ -490,18 +487,18 @@ function themeCard(t) {
             <div class="meta">
               <button class="linkish" data-action="source" data-finding="${h(f.id)}" type="button" title="Open the interview at this quote">${h(f.interviewId)} · ${h(iv?.label || '')}</button>
               <span class="chip ${f.stance}">${h(STANCE_NAME[f.stance])}</span>
-              <span class="chip src" title="${f.grounding === 'exact' ? 'Found word for word in the interview' : `The model's wording differed slightly, so the source sentence is shown instead. Model wrote: ${h(f.proposedQuote || '')}`}">${f.grounding === 'exact' ? '✓ exact quote' : '≈ matched to source'}</span>
+              <span class="chip src" title="${f.grounding === 'exact' ? 'Found word for word in the interview' : `The model's wording differed slightly, so the source sentence is shown instead. Model wrote: ${h(f.proposedQuote || '')}`}">${f.grounding === 'exact' ? 'exact quote' : 'matched to source'}</span>
               <span class="chip src">${f.source === 'ai' ? 'AI' : 'rules'}</span>
             </div>
           </div>
-          ${t.findingIds.length > 1 ? `<button class="icon-btn" data-action="split" data-theme="${h(t.id)}" data-finding="${h(f.id)}" type="button" title="This quote doesn't belong here: make it its own finding">↗</button>` : ''}
+          ${t.findingIds.length > 1 ? `<button class="icon-btn" data-action="split" data-theme="${h(t.id)}" data-finding="${h(f.id)}" type="button" title="This quote doesn't belong here: make it its own finding">Split out</button>` : ''}
         </div>`;
       }).join('')}
     </div>
     ${editing ? '' : `<div class="theme-actions">
-      <button class="btn good sm ${t.status === 'accepted' ? 'on' : ''}" data-action="accept" data-id="${h(t.id)}" type="button">✓ Accept</button>
-      <button class="btn sm" data-action="edit" data-id="${h(t.id)}" type="button">✎ Edit</button>
-      <button class="btn bad sm ${t.status === 'rejected' ? 'on' : ''}" data-action="reject" data-id="${h(t.id)}" type="button">✕ Reject</button>
+      <button class="btn good sm ${t.status === 'accepted' ? 'on' : ''}" data-action="accept" data-id="${h(t.id)}" type="button">Accept</button>
+      <button class="btn sm" data-action="edit" data-id="${h(t.id)}" type="button">Edit</button>
+      <button class="btn bad sm ${t.status === 'rejected' ? 'on' : ''}" data-action="reject" data-id="${h(t.id)}" type="button">Reject</button>
       ${same.length ? `<select data-action="merge" data-id="${h(t.id)}" aria-label="Merge into another finding">
         <option value="">Merge into…</option>
         ${same.map((o) => `<option value="${h(o.id)}">${h(o.title.slice(0, 60))}</option>`).join('')}
@@ -512,7 +509,7 @@ function themeCard(t) {
 
 function renderReview() {
   if (!state.themes.length) {
-    return `<div class="card"><h2>No findings</h2><p class="muted">The agent found nothing relevant to your hypothesis in these interviews. Check the hypothesis wording or add interviews.</p><button class="btn" data-goto="setup" type="button">← Back to interviews</button></div>`;
+    return `<div class="card"><h2>No findings</h2><p class="muted">Nothing in these interviews matched your hypothesis. Check the hypothesis wording or add interviews.</p><button class="btn" data-goto="setup" type="button">Back to interviews</button></div>`;
   }
   const counts = Object.fromEntries(TYPE_ORDER.map((t) => [t, state.themes.filter((x) => x.type === t).length]));
   const shown = state.themes.filter((t) => state.filter === 'all' || t.type === state.filter);
@@ -520,9 +517,8 @@ function renderReview() {
   const total = state.themes.length;
   return `
   <div class="checkpoint">
-    <span class="badge">✋</span>
-    <div><strong>Checkpoint 1 of 2: you decide what counts.</strong>
-    <span class="muted">Accept, edit or reject each finding. Only accepted findings feed the verdict. Click any quote's source to read it in context.</span></div>
+    <div><strong>Your call: which findings count</strong>
+    <span class="muted">Accept, edit, merge or reject each one. Only accepted findings feed the verdict. Click a quote to read it in the interview.</span></div>
   </div>
   <div class="row between" style="margin-bottom:6px">
     <div class="tabs" role="tablist">
@@ -537,7 +533,7 @@ function renderReview() {
     <div class="progress" aria-hidden="true"><div style="width:${total ? (decided / total) * 100 : 0}%"></div></div>
     <span class="spacer"></span>
     ${decided < total ? `<span class="muted" style="font-size:.85rem">Decide the rest to continue</span>` : ''}
-    <button class="btn primary" data-action="to-challenge" type="button" ${decided < total ? 'disabled' : ''}>Continue: what argues against you →</button>
+    <button class="btn primary" data-action="to-challenge" type="button" ${decided < total ? 'disabled' : ''}>Next: counter-evidence</button>
   </div></div>`;
 }
 
@@ -549,9 +545,8 @@ function renderChallenge() {
   const answered = cs.filter(({ finding }) => state.responses[finding.id]).length;
   return `
   <section class="hero">
-    <div class="eyebrow">Critical thinking, built in</div>
     <h1>What argues against you</h1>
-    <p>Every quote below pushes back on your hypothesis. They stay here even if you rejected the finding they belong to, so nothing inconvenient disappears. Give each one a response before you decide.</p>
+    <p>These quotes push back on your hypothesis. They stay here even if you rejected their finding. Respond to each one before you decide.</p>
   </section>
   <div class="grid-2">
     <div>
@@ -576,16 +571,16 @@ function renderChallenge() {
             </div>
             ${r?.kind === 'dismiss' ? `<div class="muted" style="font-size:.84rem;margin-top:6px">Dismissed: ${h(r.reason)}</div>` : ''}`}
         </div>`;
-      }).join('') : `<div class="card"><div class="callout warn"><span class="ic">🤔</span><span><b>No counter-evidence found.</b> That's unusual. Check that you interviewed people who might say no, and that your questions didn't lead them.</span></div></div>`}
+      }).join('') : `<div class="card"><div class="note warn"><span><b>No counter-evidence found.</b> That's unusual. Check that you interviewed people who might say no, and that your questions didn't lead them.</span></div></div>`}
     </div>
     <div class="stack">
       <div class="card">
         <div class="card-head"><h2>Blind spots</h2><span class="faint" style="font-size:.8rem">found by rules</span></div>
-        ${spots.length ? spots.map((s) => `<div class="spot"><span>⚠️</span><span><b>${h(s.text)}</b>${s.detail ? `<br/><span class="muted">${h(s.detail)}</span>` : ''}</span></div>`).join('') : '<p class="muted">No obvious gaps.</p>'}
+        ${spots.length ? spots.map((s) => `<div class="spot"><span><b>${h(s.text)}</b>${s.detail ? `<br/><span class="muted">${h(s.detail)}</span>` : ''}</span></div>`).join('') : '<p class="muted">No obvious gaps.</p>'}
       </div>
       <div class="card">
         <div class="row between"><b>${answered} of ${cs.length} answered</b>
-        <button class="btn primary" data-action="to-decide" type="button" ${answered < cs.length ? 'disabled' : ''}>Continue to decision →</button></div>
+        <button class="btn primary" data-action="to-decide" type="button" ${answered < cs.length ? 'disabled' : ''}>Next: decide</button></div>
       </div>
     </div>
   </div>`;
@@ -604,16 +599,15 @@ function renderDecide() {
   const reviewMs = t.reviewMs ?? (t.reviewStartedAt ? Date.now() - t.reviewStartedAt : 0);
   const manualMin = n * (Number(state.baselineMin) || 0);
   const agentMin = ((t.runMs || 0) + reviewMs) / 60000;
-  const icon = { supported: '✅', mixed: '⚖️', weak: '❌', insufficient: '…' }[v.level];
   const ruleOk = [v.counts.pain / n >= 0.6, v.counts.payYes / n >= 0.5, v.counts.against / n <= 0.25];
   return `
   <div class="grid-2">
     <div class="stack">
       <div class="verdict ${v.level}">
-        <div class="eyebrow">Verdict on your hypothesis · rule-based, from accepted evidence only</div>
-        <h2>${icon} ${h(v.headline)}</h2>
+        <div class="label">Verdict, from accepted evidence only</div>
+        <h2>${h(v.headline)}</h2>
         <ul class="rules">${v.rules.map((r, i) => `<li><span>${ruleOk[i] ? '✓' : '✕'}</span><span>${h(r)}</span></li>`).join('')}</ul>
-        <p class="faint" style="font-size:.8rem;margin:10px 0 0">The verdict counts interviews, not quotes, so one talkative person can't outweigh three quiet ones. No AI is involved in this step.</p>
+        <p class="faint" style="font-size:.8rem;margin:10px 0 0">Counted by interview, not by quote, so one talkative person can't outweigh three quiet ones. Plain rules, no model.</p>
       </div>
       <div class="card">
         <div class="card-head"><h2>Accepted evidence</h2><button class="btn sm" data-goto="review" type="button">Change</button></div>
@@ -626,27 +620,26 @@ function renderDecide() {
       <div class="card">
         <div class="card-head"><h2>Time saved</h2><span class="faint" style="font-size:.8rem">measured in this session</span></div>
         <div class="timebox">
-          <div class="stat"><b>${fmtMs(t.runMs || 0)}</b><span>agent run</span></div>
+          <div class="stat"><b>${fmtMs(t.runMs || 0)}</b><span>analysis</span></div>
           <div class="stat"><b>${fmtMs(reviewMs)}</b><span>your review${t.reviewMs ? '' : ' so far'}</span></div>
           <div class="stat"><b>${fmtMin(manualMin)}</b><span>by hand (your estimate)</span></div>
         </div>
         <div class="row" style="margin-top:10px;font-size:.88rem">By hand I'd spend <input type="number" id="baseline" min="1" max="240" value="${h(state.baselineMin)}" /> minutes per interview re-reading notes, pulling quotes and tallying.
-        ${manualMin > agentMin ? `<b>≈ ${fmtMin(manualMin - agentMin)} saved.</b>` : ''}</div>
+        ${manualMin > agentMin ? `<b>About ${fmtMin(manualMin - agentMin)} saved.</b>` : ''}</div>
       </div>
     </div>
 
     <div class="stack">
       <div class="checkpoint" style="margin:0">
-        <span class="badge">✋</span>
-        <div><strong>Checkpoint 2 of 2: you send, not the agent.</strong>
-        <span class="muted">Discovery Desk drafts follow-up questions and an outreach email. Edit them, then copy and send them yourself. Nothing is ever sent automatically.</span></div>
+        <div><strong>Your call: what to send</strong>
+        <span class="muted">Follow-up questions and an email draft. Edit them, then copy and send them yourself. Nothing is sent from here.</span></div>
       </div>
       <div class="card">
         ${d ? `
-          <div class="card-head"><h2>Follow-up questions</h2><span class="chip src">${d.source === 'ai' ? 'drafted by AI' : 'from templates'}</span></div>
+          <div class="card-head"><h2>Follow-up questions</h2><span class="chip src">${d.source === 'ai' ? 'drafted by the model' : 'from templates'}</span></div>
           ${d.questions.map((q, i) => `<div class="q-item">
             <input type="checkbox" data-qkeep="${i}" ${q.keep === false ? '' : 'checked'} aria-label="Keep question ${i + 1}" />
-            <div><textarea data-qtext="${i}" rows="2">${h(q.question)}</textarea>${q.why ? `<div class="why">Why: ${h(q.why)}</div>` : ''}</div>
+            <div><textarea data-qtext="${i}" rows="3">${h(q.question)}</textarea>${q.why ? `<div class="why">Why: ${h(q.why)}</div>` : ''}</div>
           </div>`).join('')}
           <div class="row" style="margin:12px 0 18px"><button class="btn sm" data-action="copy-questions" type="button">Copy kept questions</button></div>
           <div class="card-head"><h2>Outreach email</h2></div>
@@ -654,16 +647,16 @@ function renderDecide() {
           <label class="field">Body<textarea id="email-body" rows="9">${h(d.email.body)}</textarea></label>
           <div class="row">
             <button class="btn sm" data-action="copy-email" type="button">Copy email</button>
-            <button class="btn sm" data-action="regen" type="button">↻ Redraft</button>
+            <button class="btn sm" data-action="regen" type="button">Redraft</button>
             <span class="spacer"></span>
-            <button class="btn sm" data-action="export-analysis" type="button" title="Save the whole analysis as a file you can import later">⤓ Analysis (.json)</button>
-            <button class="btn primary sm" data-action="download" type="button">⤓ Evidence report (.md)</button>
+            <button class="btn sm" data-action="export-analysis" type="button" title="Save the whole analysis as a file you can import later">Save as .json</button>
+            <button class="btn primary sm" data-action="download" type="button">Download report (.md)</button>
           </div>
-          ${t.reviewMs ? `<div class="callout good" style="margin-top:14px"><span class="ic">✓</span><span>Review complete. Your decisions are in the evidence report.</span></div>` : `<div class="row end" style="margin-top:14px"><button class="btn good" data-action="finish" type="button">✓ I've reviewed these: finish</button></div>`}
+          ${t.reviewMs ? `<div class="note good" style="margin-top:14px"><span>Review complete. Your decisions are in the evidence report.</span></div>` : `<div class="row end" style="margin-top:14px"><button class="btn good" data-action="finish" type="button">Finish review</button></div>`}
         ` : `
           <div class="card-head"><h2>Next interviews</h2></div>
-          <p class="muted">Draft follow-up questions aimed at your blind spots and the counter-evidence, plus a short email asking interviewees for a follow-up call.</p>
-          <button class="btn primary" data-action="draft" type="button">${effectiveMode() === 'ai' ? 'Draft with AI' : 'Draft from templates'}</button>`}
+          <p class="muted">Draft follow-up questions aimed at your gaps and the counter-evidence, plus a short email asking for a second call.</p>
+          <button class="btn primary" data-action="draft" type="button">${effectiveMode() === 'ai' ? 'Draft with the model' : 'Draft from templates'}</button>`}
       </div>
     </div>
   </div>`;
@@ -673,7 +666,7 @@ function renderDecide() {
 
 function renderLog() {
   const l = state.runLog;
-  if (!l) return '<p class="muted">Run the agent to see its log.</p>';
+  if (!l) return '<p class="muted">Run an analysis to see its log.</p>';
   const calls = [...l.calls, ...(state.drafts?.call ? [state.drafts.call] : [])];
   const tin = calls.reduce((a, c) => a + (c.in || 0), 0);
   const tout = calls.reduce((a, c) => a + (c.out || 0), 0);
@@ -691,7 +684,7 @@ function renderLog() {
     ${state.dropped.length ? `<table><thead><tr><th>Interview</th><th>Proposed quote</th><th>Why dropped</th></tr></thead><tbody>
       ${state.dropped.map((d) => `<tr><td>${h(d.interviewId)}</td><td>${h(d.quote)}</td><td>${h(d.reason)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${l.notes.length ? `<h3 style="margin-top:16px">Notes</h3><ul>${l.notes.map((n) => `<li>${h(n)}</li>`).join('')}</ul>` : ''}
-    <div class="row" style="margin-top:16px"><button class="btn sm" data-action="export-log" type="button">⤓ Export run log (JSON)</button></div>`;
+    <div class="row" style="margin-top:16px"><button class="btn sm" data-action="export-log" type="button">Export run log (JSON)</button></div>`;
 }
 
 /* ---------- Helpers ---------- */
@@ -910,7 +903,7 @@ document.addEventListener('click', async (e) => {
     case 'lib-delete': {
       const it = readIndex().items.find((x) => x.id === id);
       if (!it || !confirm(`Delete "${it.name}"? This can't be undone unless you exported it.`)) break;
-      if (id === state.id && running) { toast('Wait for the agent to finish first.'); break; }
+      if (id === state.id && running) { toast('Wait for the analysis to finish first.'); break; }
       localStorage.removeItem(A_KEY(id));
       const idx = readIndex();
       idx.items = idx.items.filter((x) => x.id !== id);
