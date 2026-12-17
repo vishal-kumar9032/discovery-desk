@@ -142,7 +142,7 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 
 ## Test access for judges
 
-**Live demo:** [URL once deployed]. No sign-up and no key needed.
+**Live demo:** https://discovery-desk-ruby.vercel.app. No sign-up and no key needed.
 **Code:** [public GitHub repository URL]
 
 **Five-minute test:**

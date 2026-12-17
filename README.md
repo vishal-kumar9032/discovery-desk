@@ -1,5 +1,7 @@
 # Discovery Desk
 
+**Live demo:** https://discovery-desk-ruby.vercel.app (no sign-up, no key needed)
+
 **Turn a stack of customer interviews into a decision you can defend, in minutes, without letting an AI decide for you.**
 
 Built for the AI Agents for Founders Challenge (HETIC 26).
