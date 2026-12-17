@@ -11,12 +11,13 @@ Founders run customer discovery interviews, then spend hours re-reading notes, p
 1. Paste a hypothesis and 2 to 15 interview transcripts (or load the fictional sample).
 2. The agent pulls out **pains, workarounds and willingness to pay**, each tied to an **exact quote**. Code checks every quote against the transcript and drops anything the model made up.
 3. It groups findings into themes and counts **how many interviews** said each one, not how many quotes.
-4. **Checkpoint 1:** you accept, edit, reject, merge or split every theme. Nothing moves on until every finding has a decision.
-5. **What argues against you:** every piece of counter-evidence and every blind spot (no price mentioned, a lower price named, someone who already solved it, a small sample). You answer each one. Dismissing one needs a written reason, and it is kept in the report.
-6. A **rule-based verdict** (supported, mixed, weak, not enough evidence) computed only from what you accepted, with the rules shown on screen.
+4. **Checkpoint 1:** you accept, edit, reject, merge or split every theme. Nothing moves on until every finding has a decision. Once you've read them, one button accepts the rest.
+5. **What argues against you:** every piece of counter-evidence and every blind spot (no price mentioned, a lower price named, someone who already solved it, a small sample). You answer each one. Two quotes from the same person on the same point show as one card. Dismissing one needs a written reason, and it is kept in the report.
+6. A **rule-based verdict** (supported, mixed, weak, not enough evidence) computed only from what you accepted, with the rules shown on screen and one plain line on why it landed there and what evidence would change it.
 7. **Checkpoint 2:** follow-up questions and an outreach email are drafted. You edit, keep or drop each one and copy it out. **Nothing is ever sent.**
 8. You download a report with every quote, your decisions, your reasons and the email draft, plus a run log of every model call.
-9. **Every analysis saves itself** in your browser. Keep several, switch between them, and export one as a file to share with a teammate, who can import it and carry on.
+9. If the model fails, the page says so in red, the label reads "Keyword rules (AI failed)", and **Try the AI again** re-runs it. The keyword rules also catch common Hinglish phrasing.
+10. **Every analysis saves itself** in your browser. Keep several, switch between them, and export one as a file to share with a teammate, who can import it and carry on.
 
 ![How one run works](docs/architecture.png)
 
@@ -57,6 +58,7 @@ The app is better with a model: it reads nuance the keyword rules miss and write
 | Option | How |
 | --- | --- |
 | Groq free tier (default) | Create a free key at console.groq.com, then `GROQ_API_KEY=... npm start` |
+| Pick another Groq model | `GROQ_MODEL=openai/gpt-oss-120b` (default) and `GROQ_FALLBACK_MODEL=openai/gpt-oss-20b`. Visit `/api/status?check=1` to run one small test call and see whether its quotes match the text. |
 | Google AI Studio free tier | Create a free key at aistudio.google.com, then `GEMINI_API_KEY=... npm start` |
 | Ollama on your machine | `ollama pull llama3.1:8b`, then `OLLAMA_URL=http://localhost:11434 OLLAMA_MODEL=llama3.1:8b npm start` |
 | Your own key in the browser | Choose "Use my own free key" on the setup screen. The key stays in your browser tab (sessionStorage) and is sent only with each request. |

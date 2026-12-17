@@ -149,3 +149,8 @@ export function escapeHtml(s) {
 export function wordCount(s) {
   return String(s || '').trim().split(/\s+/).filter(Boolean).length;
 }
+
+/** "1 interview", "2 interviews". Pass the plural form when adding "s" is wrong. */
+export function plural(n, word, many) {
+  return `${n} ${n === 1 ? word : (many || `${word}s`)}`;
+}

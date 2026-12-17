@@ -6,6 +6,7 @@
 // Any AI step that fails falls back to the rules engine for that step and says so.
 
 import { groundQuote } from './ground.js';
+import { plural } from './text.js';
 import { extractHeuristic } from './heuristic.js';
 import { clusterFindings, applyGroups } from './cluster.js';
 import { blindSpots, contradictions, offlineDrafts, verdict } from './analysis.js';
@@ -39,7 +40,7 @@ export async function runPipeline({ hypothesis, segment = '', interviews, mode, 
   const notes = [];
   const useAi = mode === 'ai' && typeof ai === 'function';
 
-  onEvent({ step: 'read', status: 'done', detail: `${interviews.length} interviews, ${interviews.reduce((a, i) => a + i.text.split(/\s+/).length, 0).toLocaleString('en-IN')} words` });
+  onEvent({ step: 'read', status: 'done', detail: `${plural(interviews.length, 'interview')}, ${interviews.reduce((a, i) => a + i.text.split(/\s+/).length, 0).toLocaleString('en-IN')} words` });
   onEvent({ step: 'extract', status: 'running' });
 
   const perInterview = await mapLimit(interviews, useAi ? concurrency : 4, async (iv) => {

@@ -4,7 +4,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runAiTask, status, errorBody } from './lib/handlers.js';
+import { runAiTask, status, probe, errorBody } from './lib/handlers.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = {
@@ -42,7 +42,7 @@ export function createServer() {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/api/status') return send(res, 200, status());
+      if (url.pathname === '/api/status') return send(res, 200, url.searchParams.get('check') === '1' ? { ...status(), check: await probe() } : status());
       if (url.pathname === '/api/ai') {
         if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'Use POST.' });
         let body;

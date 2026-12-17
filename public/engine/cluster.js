@@ -84,10 +84,10 @@ function clusterOneType(findings, threshold) {
 const BUCKETS = {
   pain: [
     ['Not a real problem for them', (f) => f.stance === 'contradicts'],
-    ['Keeps having to follow up or remind people', (f) => /\b(chas\w*|remind\w*|follow(ing|s|ed)? up|forg[eo]t\w*|nudg\w*)\b/i.test(f.quote)],
+    ['Keeps having to follow up or remind people', (f) => /\b(chas\w*|remind\w*|follow(ing|s|ed)? up|forg[eo]t\w*|nudg\w*|peeche bhaag\w*|yaad dila\w*|bhool\w*)\b/i.test(f.quote)],
     ['Things come in late', (f) => /\b(late|delay\w*|overdue|wait\w*|pay after|\d+ days)\b/i.test(f.quote)],
-    ['Stressful or unpleasant to deal with', (f) => /\b(hate|worst|awful|horrible|miserable|nightmare|painful|frustrat\w*|annoy\w*|stress\w*|awkward|angry|mess|embarrass\w*|mental load)\b/i.test(f.quote)],
-    ['Takes real time', (f) => /\b\d+(\.\d+)?\s*(hours?|hrs?|minutes?|mins?)\b|\b(every (week|day|monday|month)|all the time)\b/i.test(f.quote)],
+    ['Stressful or unpleasant to deal with', (f) => /\b(hate|worst|awful|horrible|miserable|nightmare|painful|frustrat\w*|annoy\w*|stress\w*|awkward|angry|mess|embarrass\w*|mental load|pareshan\w*|dikkat|mushkil|tension|jhanjhat|takleef|irritat\w*)\b/i.test(f.quote)],
+    ['Takes real time', (f) => /\b\d+(\.\d+)?\s*(hours?|hrs?|minutes?|mins?)\b|\b(every (week|day|monday|month)|all the time|har (hafte|din|mahine))\b|\b\d+(-\d+)?\s*(ghante|ghanta)\b/i.test(f.quote)],
     ['Costs them money', (f) => /(₹|\$|€)\s?\d|\b(rupees|dollars|euros|lose money|cash)\b/i.test(f.quote)],
   ],
   workaround: [

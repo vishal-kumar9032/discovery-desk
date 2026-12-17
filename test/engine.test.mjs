@@ -128,3 +128,21 @@ test('verdict counts interviews, uses only accepted evidence, and respects dismi
   assert.ok(blindSpots(all).length > 0);
   assert.match(reportMarkdown({ ...all, responses }), /Dismissed/);
 });
+
+test('rules engine reads Hinglish pain and price statements', async () => {
+  const { extractHeuristic } = await import('../public/engine/heuristic.js');
+  const text = 'Interviewer: Sabse badi dikkat kya hai?\nRohit: Haan, bahut… client ke peeche bhaagna padta hai.\nInterviewer: Would you pay for this?\nRohit: Shayad 100 rupaye tak, bas.';
+  const fs = extractHeuristic({ id: 'H1', text }, 'Designers chase late invoices and would pay ₹499 a month');
+  const pain = fs.find((f) => f.type === 'pain');
+  assert.ok(pain && /peeche bhaagna/.test(pain.quote), 'the Hinglish pain is found');
+  assert.equal(pain.stance, 'supports');
+  const wtp = fs.find((f) => f.type === 'wtp');
+  assert.equal(wtp.stance, 'contradicts', '100 rupees is below the target price');
+});
+
+test('prices other tools charge are not counted as what the person would pay', async () => {
+  const { offeredPrices } = await import('../public/engine/analysis.js');
+  assert.deepEqual(offeredPrices('they cost like $15 a month which is too much for me'), []);
+  assert.deepEqual(offeredPrices("Zoho charges ₹1,200 a month but I'd pay ₹300").map((p) => p.amount), [300]);
+  assert.deepEqual(offeredPrices("I'd happily pay five hundred rupees a month").map((p) => p.amount), [500]);
+});

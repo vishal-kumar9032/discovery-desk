@@ -117,6 +117,10 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 22px 120px; outline: non
   .step { padding-left: 8px; padding-right: 8px; }
   .step-sep { width: 8px; }
 }
+@media (max-width: 1279px) and (min-width: 901px) {
+  .topbar { grid-template-columns: 1fr auto; row-gap: 8px; }
+  .stepper { grid-column: 1 / -1; order: 3; justify-content: center; }
+}
 @media (max-width: 900px) {
   .topbar { grid-template-columns: 1fr auto; }
   .stepper { grid-column: 1 / -1; order: 3; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
@@ -191,9 +195,16 @@ input[type=number] { width: 90px; }
   font-size: .78rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
   white-space: nowrap;
 }
-.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.pill { min-width: 0; max-width: 300px; }
+.pill .pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pill .dot { flex: none;  width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .pill.ai .dot { background: var(--good); }
 .pill.offline .dot { background: var(--warn); }
+.pill.failed { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.pill.failed .dot { background: var(--bad); }
+.pill.warn .dot { background: var(--warn); }
+.ai-failed { margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ai-failed .btn { margin-left: auto; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 4px; font-size: .74rem; font-weight: 600; white-space: nowrap; }
 .chip.pain { background: var(--pain-soft); color: var(--pain); }
 .chip.workaround { background: var(--work-soft); color: var(--work); }
@@ -311,6 +322,7 @@ input[type=number] { width: 90px; }
 .verdict.mixed { border-top-color: var(--warn); }
 .verdict.weak { border-top-color: var(--bad); }
 .verdict h2 { font-size: 1.35rem; }
+.verdict .why { margin: 6px 0 12px; font-size: .95rem; color: var(--text); max-width: 62ch; }
 .rules { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: .92rem; }
 .rules li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; }
 .bars { display: grid; gap: 8px; }

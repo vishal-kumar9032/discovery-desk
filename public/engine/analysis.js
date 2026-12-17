@@ -1,6 +1,7 @@
 // Rule-based analysis over the evidence the founder accepted. No AI here: the
 // verdict must be something the founder can recompute by hand.
 
+import { plural, tokens } from './text.js';
 const WORD_NUM = { hundred: 100, thousand: 1000 };
 const SMALL = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
@@ -8,22 +9,35 @@ const SMALL = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ei
 export function pricePoints(text) {
   const out = [];
   const s = String(text || '');
-  const re = /(₹|rs\.?\s?|inr\s?|\$|€)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*)\s?(rupees|dollars|euros)/gi;
+  const re = /(₹|rs\.?\s?|inr\s?|\$|€)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*)\s?(rupees|rupaye|rupay|rupiya|rs\b|dollars|euros)/gi;
   let m;
   while ((m = re.exec(s))) {
     const num = Number((m[2] || m[3]).replace(/,/g, ''));
     const sym = (m[1] || m[4] || '').toLowerCase();
     const cur = sym.startsWith('$') || sym.startsWith('dollar') ? 'USD' : sym.startsWith('€') || sym.startsWith('euro') ? 'EUR' : 'INR';
-    if (num > 0) out.push({ amount: num, currency: cur });
+    if (num > 0) out.push({ amount: num, currency: cur, index: m.index });
   }
   const words = /\b(?:(one|two|three|four|five|six|seven|eight|nine|ten)\s+)?(hundred|thousand)(?:\s+(rupees|dollars|euros))?/gi;
   while ((m = words.exec(s))) {
     if (!m[1] && !m[3]) continue;
     const num = (SMALL[(m[1] || 'one').toLowerCase()] || 1) * WORD_NUM[m[2].toLowerCase()];
     const cur = /dollar/i.test(m[3] || '') ? 'USD' : /euro/i.test(m[3] || '') ? 'EUR' : 'INR';
-    out.push({ amount: num, currency: cur });
+    out.push({ amount: num, currency: cur, index: m.index });
   }
   return out;
+}
+
+// "they cost like $15 a month" is what another tool costs, not what this person would pay.
+const OTHER_PRICE = /\b(costs?|charges?|charging|priced at|pricing is|price is|they're|it's|its|were|was|paying|pay them)\s+(like|about|around|only|just|me|us)?\s*$/i;
+const OWN_PRICE = /\b(i'?d|i would|i will|i'?ll|i can|i could|would|happily|maybe|max|up to|tak|dunga|dungi|de sakta|de sakti)\b[^.?!]{0,30}$/i;
+
+/** Prices the speaker would pay, leaving out what other tools or services cost. */
+export function offeredPrices(text) {
+  const s = String(text || '');
+  return pricePoints(s).filter((p) => {
+    const before = s.slice(Math.max(0, p.index - 45), p.index);
+    return !(OTHER_PRICE.test(before) && !OWN_PRICE.test(before));
+  });
 }
 
 /** The price named in the hypothesis, if any. */
@@ -59,7 +73,7 @@ export function blindSpots(state) {
   if (noWtp.length) {
     spots.push({
       kind: 'missing-price',
-      text: `${noWtp.length} of ${n} interviews say nothing about price.`,
+      text: `${noWtp.length} of ${plural(n, 'interview')} ${noWtp.length === 1 ? 'says' : 'say'} nothing about price.`,
       detail: noWtp.map((i) => label(i.id)).join('; '),
     });
   }
@@ -68,7 +82,7 @@ export function blindSpots(state) {
   if (silent.length) {
     spots.push({
       kind: 'no-support',
-      text: `${silent.length} of ${n} interviews give no support to the hypothesis at all.`,
+      text: `${silent.length} of ${plural(n, 'interview')} ${silent.length === 1 ? 'gives' : 'give'} no support to the hypothesis at all.`,
       detail: silent.map((i) => label(i.id)).join('; '),
     });
   }
@@ -76,7 +90,7 @@ export function blindSpots(state) {
   const target = hypothesisPrice(state.hypothesis);
   if (target) {
     const quoted = all.filter((f) => f.type === 'wtp').flatMap((f) =>
-      pricePoints(f.quote).filter((p) => p.currency === target.currency).map((p) => ({ ...p, interviewId: f.interviewId })),
+      offeredPrices(f.quote).filter((p) => p.currency === target.currency).map((p) => ({ ...p, interviewId: f.interviewId })),
     );
     const below = [...new Set(quoted.filter((p) => p.amount < target.amount).map((p) => p.interviewId))];
     if (below.length) {
@@ -99,7 +113,7 @@ export function blindSpots(state) {
   }
 
   if (n < 5) {
-    spots.push({ kind: 'small-sample', text: `Only ${n} interviews. Treat any pattern as a lead, not a result.`, detail: '' });
+    spots.push({ kind: 'small-sample', text: `Only ${plural(n, 'interview')}. Treat any pattern as a lead, not a result.`, detail: '' });
   }
   return spots;
 }
@@ -149,14 +163,100 @@ export function verdict(state) {
   }
 
   const rules = [
-    `Pain confirmed in ${pain.size} of ${n} interviews (needs 60% for "supported").`,
+    `Pain confirmed in ${pain.size} of ${plural(n, 'interview')} (needs 60% for "supported").`,
     `Willing to pay in ${payYes.size} of ${n} (needs 50%); ${payNo.size} said no to paying.`,
-    `${against.size} of ${n} interviews contain counter-evidence you didn't dismiss (must be 25% or fewer).`,
+    `${against.size} of ${plural(n, 'interview')} ${against.size === 1 ? 'contains' : 'contain'} counter-evidence you didn't dismiss (must be 25% or fewer).`,
   ];
+  const { why, change } = explainVerdict(level, {
+    n, accepted: ev.length, pain: pain.size, payYes: payYes.size, against: against.size,
+  });
   return {
-    level, headline, rules,
+    level, headline, rules, why, change,
     counts: { n, pain: pain.size, payYes: payYes.size, payNo: payNo.size, against: against.size, accepted: ev.length },
   };
+}
+
+/**
+ * One plain line on why the verdict landed where it did, and one on what
+ * evidence would move it. Same thresholds as verdict().
+ */
+function explainVerdict(level, c) {
+  const { n } = c;
+  const painNeed = Math.ceil(0.6 * n - 1e-9);
+  const payNeed = Math.ceil(0.5 * n - 1e-9);
+  const againstMax = Math.floor(0.25 * n + 1e-9);
+  const of = (k) => `${k} of ${n}`;
+  if (level === 'insufficient') {
+    if (n < 3) {
+      return {
+        why: `There ${n === 1 ? 'is' : 'are'} only ${plural(n, 'interview')}, and the verdict needs at least 3.`,
+        change: `Add ${plural(3 - n, 'more interview')} and accept the findings that hold up.`,
+      };
+    }
+    return {
+      why: 'You haven\'t accepted any findings yet, so there is nothing to count.',
+      change: 'Accept the findings that hold up on Review.',
+    };
+  }
+  const gaps = [];
+  if (c.pain < painNeed) gaps.push(`${plural(painNeed - c.pain, 'more interview')} confirming the pain`);
+  if (c.payYes < payNeed) gaps.push(`${plural(payNeed - c.payYes, 'more person', 'more people')} saying they would pay`);
+  if (c.against > againstMax) {
+    gaps.push(againstMax === 0
+      ? 'no interviews with counter-evidence you can\'t explain'
+      : `counter-evidence in no more than ${plural(againstMax, 'interview')} (it is in ${c.against} now)`);
+  }
+  const join = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  if (level === 'supported') {
+    return {
+      why: `Pain is confirmed in ${of(c.pain)} interviews and ${of(c.payYes)} would pay, with counter-evidence in only ${c.against}.`,
+      change: `It would drop to partly supported if counter-evidence showed up in ${plural(againstMax + 1, 'interview')}, or fewer than ${painNeed} confirmed the pain.`,
+    };
+  }
+  const good = [];
+  const bad = [];
+  (c.pain >= painNeed ? good : bad).push(c.pain >= painNeed ? `pain is confirmed in ${of(c.pain)}` : `pain is confirmed in only ${of(c.pain)}`);
+  (c.payYes >= payNeed ? good : bad).push(c.payYes >= payNeed ? `${of(c.payYes)} would pay` : `only ${of(c.payYes)} would pay`);
+  if (c.against > againstMax) bad.push(`${of(c.against)} have counter-evidence`);
+  const raw = level === 'mixed' && good.length ? `${join(good)}, but ${join(bad)}.` : `${join(bad)}.`;
+  const why = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return {
+    why,
+    change: gaps.length ? `It would be supported with ${join(gaps)}.` : '',
+  };
+}
+
+/**
+ * Counter-evidence grouped so the same person saying nearly the same thing
+ * twice is one card on Challenge. A response applies to every quote in it.
+ */
+export function contradictionGroups(state) {
+  const groups = [];
+  const sim = (a, b) => {
+    const x = new Set(tokens(a));
+    const y = new Set(tokens(b));
+    if (!x.size || !y.size) return 0;
+    let both = 0;
+    for (const w of x) if (y.has(w)) both += 1;
+    return both / Math.min(x.size, y.size);
+  };
+  for (const item of contradictions(state)) {
+    const f = item.finding;
+    const g = groups.find((gr) => {
+      const head = gr.items[0].finding;
+      if (head.interviewId !== f.interviewId || head.type !== f.type) return false;
+      const sameTheme = gr.items[0].theme && item.theme && gr.items[0].theme.id === item.theme.id;
+      return sameTheme || gr.items.some((it) => sim(it.finding.quote, f.quote) >= 0.5);
+    });
+    if (g) g.items.push(item);
+    else groups.push({ items: [item] });
+  }
+  return groups.map((g) => ({
+    id: g.items[0].finding.id,
+    ids: g.items.map((it) => it.finding.id),
+    findings: g.items.map((it) => it.finding),
+    theme: g.items[0].theme,
+  }));
 }
 
 /** Template follow-ups for offline mode, built from the gaps above. */
@@ -171,16 +271,23 @@ export function offlineDrafts(state) {
     if (s.kind === 'no-support') qs.push({ question: 'Tell me about the last time this happened. What did it cost you in time or money?', why: s.text });
   }
   const topPain = state.themes.find((t) => t.status === 'accepted' && t.type === 'pain');
-  if (topPain) qs.push({ question: `Several people said "${topPain.title.replace(/[.!?…]+$/, '')}". When did that last happen to you, and what did you do?`, why: `Checks the top accepted pain with a story, not an opinion.` });
+  if (topPain) {
+    const f = state.findings.find((x) => x.id === topPain.findingIds[0]);
+    const said = f ? f.quote.replace(/[.!?…]+$/, '') : topPain.title.replace(/[.!?…]+$/, '');
+    const short = said.length > 110 ? `${said.slice(0, 110).replace(/\s+\S*$/, '')}…` : said;
+    qs.push({ question: `Someone told me: "${short}". When did that last happen to you, and what did you do?`, why: 'Checks the top accepted pain with a story, not an opinion.' });
+  }
   qs.push({ question: 'Would you try an early version for two weeks if I set it up for you?', why: 'Turns stated interest into a commitment you can observe.' });
 
   const subject = 'Quick follow-up on our chat';
   const body = [
     'Hi {first name},',
     '',
-    `Thanks again for talking to me about ${state.segment ? state.segment.toLowerCase() : 'your work'}. What you shared helped a lot.`,
+    'Thanks again for talking with me. What you shared helped a lot.',
     '',
-    `A few people told me similar things, and I'd like to check two details with you: ${qs.slice(0, 2).map((q) => q.question.replace(/\?$/, '').toLowerCase()).join('; and ')}.`,
+    "A few people told me similar things, and I'd like to check two details with you:",
+    '',
+    ...qs.slice(0, 2).map((q, i) => `${i + 1}. ${q.question}`),
     '',
     'Would you have 15 minutes this week or next?',
     '',
@@ -206,7 +313,7 @@ export function reportMarkdown(state) {
     if (!ts.length) continue;
     lines.push(`## ${typeName[type]}`, '');
     for (const t of ts) {
-      lines.push(`### ${t.title} (${t.interviewIds.length} of ${state.interviews.length} interviews)`);
+      lines.push(`### ${t.title} (${t.interviewIds.length} of ${plural(state.interviews.length, 'interview')})`);
       if (t.note) lines.push(`_Founder note: ${t.note}_`);
       for (const id of t.findingIds) {
         const f = byId.get(id);

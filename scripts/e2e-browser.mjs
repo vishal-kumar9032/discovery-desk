@@ -44,7 +44,8 @@ async function newPage(fakeAi) {
       }
       if (url.pathname === '/api/ai') {
         const { task, payload } = JSON.parse(req.postData());
-        return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(fakeAi(task, payload)) });
+        const { __status = 200, ...out } = fakeAi(task, payload);
+        return req.respond({ status: __status, contentType: 'application/json', body: JSON.stringify(out) });
       }
       return req.continue();
     });
@@ -117,6 +118,7 @@ async function fullFlow(page, label) {
     const from = await page.$eval('select[data-action="merge"]', (s) => s.dataset.id);
     if (from !== ids[1] && from !== firstId) { await page.select('select[data-action="merge"]', opt); log(`merged ${from} into ${opt}`); }
   }
+  if (await page.$('[data-action="accept-rest"]')) await click(page, '[data-action="accept-rest"]');
   for (;;) {
     const pending = await page.$$eval('article.theme.pending [data-action="accept"]', (bs) => bs.map((b) => b.dataset.id));
     if (!pending.length) break;
@@ -124,7 +126,7 @@ async function fullFlow(page, label) {
   }
   assert.equal(await continueDisabled(), false);
   assert.match(await text(page), /Chasing clients for money feels awkward/);
-  log('edited, rejected and accepted every finding');
+  log('edited, rejected, then accepted the rest with one button');
   await shot(page, '5-review');
 
   await click(page, '[data-action="to-challenge"]');
@@ -138,7 +140,12 @@ async function fullFlow(page, label) {
   await page.type('#dismiss-reason', 'Retainer clients are outside our segment');
   await click(page, `[data-action="dismiss-save"][data-id="${contraIds[0]}"]`);
   if (contraIds[1]) await click(page, `[data-action="respond"][data-kind="changes"][data-id="${contraIds[1]}"]`);
-  for (const id of contraIds.slice(2)) await click(page, `[data-action="respond"][data-kind="noted"][data-id="${id}"]`);
+  if (contraIds.length > 3) {
+    await click(page, '[data-action="respond-rest"]');
+    log(`marked the other ${contraIds.length - 2} as noted with one button`);
+  } else {
+    for (const id of contraIds.slice(2)) await click(page, `[data-action="respond"][data-kind="noted"][data-id="${id}"]`);
+  }
   assert.equal(await page.$eval('[data-action="to-decide"]', (b) => b.disabled), false);
   log(`answered ${contraIds.length} counter-evidence items, one dismissed with a reason`);
   await shot(page, '6-challenge');
@@ -147,6 +154,10 @@ async function fullFlow(page, label) {
   await page.waitForSelector('.verdict');
   const verdictText = await page.$eval('.verdict', (el) => el.innerText);
   log(`verdict: ${verdictText.split('\n').filter(Boolean)[1]}`);
+  const why = await page.$eval('.verdict .why', (el) => el.innerText);
+  assert.match(why, /of 8|needs at least 3|accepted/);
+  assert.match(why, /would be supported|would drop|Add|Accept/);
+  log(`verdict explained: ${why}`);
   await click(page, '[data-action="draft"]');
   await page.waitForSelector('#email-body', { timeout: 20000 });
   await page.$eval('#email-subject', (el) => { el.value = ''; });
@@ -178,6 +189,30 @@ try {
   const p1 = await newPage(null);
   const r1 = await fullFlow(p1, 'Offline rules engine');
   assert.match(r1.logText, /No model calls/);
+  assert.doesNotMatch(r1.runText, /\b1 (interviews|themes|findings)\b/);
+  assert.match(r1.report, /Thanks again for talking with me/);
+  assert.doesNotMatch(r1.report, /\?\./);
+
+  // The header fits at common laptop and tablet widths, with no sideways scroll.
+  for (const width of [1051, 1280, 1366, 1440, 1024, 768, 390]) {
+    await p1.setViewport({ width, height: 860 });
+    await new Promise((r) => setTimeout(r, 150));
+    const m = await p1.evaluate(() => {
+      const steps = [...document.querySelectorAll('#stepper .step')].map((b) => b.getBoundingClientRect());
+      const pill = document.querySelector('#engine-pill').getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        stepsOut: steps.filter((r) => r.right > window.innerWidth + 1 || r.left < -1).length,
+        pillOut: pill.width && pill.right > window.innerWidth + 1,
+      };
+    });
+    assert.ok(m.overflow <= 1, `no sideways scroll at ${width}px (got ${m.overflow}px)`);
+    if (width > 900) assert.equal(m.stepsOut, 0, `every step visible at ${width}px`);
+    assert.ok(!m.pillOut, `engine label fits at ${width}px`);
+    if (width === 1051) await shot(p1, '11-header-1051');
+  }
+  await p1.setViewport({ width: 1366, height: 900 });
+  log('header fits at 1051, 1280, 1366, 1440, 1024, 768 and 390px');
 
   // Saved analyses survive a reload and can be switched, exported, imported, deleted.
   await p1.reload({ waitUntil: 'networkidle0' });
@@ -240,7 +275,37 @@ try {
   log('model run logged 10 calls and the invented quote was dropped');
   await p2.close();
 
-  // ---------- 3. Phone width ----------
+  // ---------- 3. Every model call fails, then a retry works ----------
+  let aiDown = true;
+  const flaky = (task, payload) => (aiDown
+    ? { __status: 502, ok: false, error: 'The model openai/old-model has been decommissioned' }
+    : fake(task, payload));
+  shooting = true;
+  const p4 = await newPage(flaky);
+  await p4.goto(base, { waitUntil: 'networkidle0' });
+  await p4.evaluate(() => localStorage.clear());
+  await p4.reload({ waitUntil: 'networkidle0' });
+  await click(p4, '[data-action="load-sample"]');
+  await p4.waitForFunction(() => document.querySelectorAll('[data-action="remove-iv"]').length === 8);
+  await click(p4, '[data-action="run"]');
+  await p4.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  const failText = await text(p4);
+  assert.match(failText, /AI failed, so these are keyword results/);
+  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /Keyword rules \(AI failed\)/);
+  await shot(p4, '12-ai-failed');
+  await p4.reload({ waitUntil: 'networkidle0' });
+  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /Keyword rules \(AI failed\)/);
+  log('when every model call fails, the page says so plainly, also after a reload');
+  aiDown = false;
+  await click(p4, '[data-action="retry-ai"]');
+  await p4.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText) && !/AI failed/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /stand-in model/);
+  log('"Try the AI again" re-ran the interviews with the model');
+  await p4.close();
+  // The browser logs each failed request; those 502s were the point of this test.
+  for (let i = errors.length - 1; i >= 0; i -= 1) if (/status of 502/.test(errors[i])) errors.splice(i, 1);
+
+  // ---------- 4. Phone width ----------
   shooting = true;
   const p3 = await newPage(null);
   await p3.setViewport({ width: 390, height: 844, isMobile: true });

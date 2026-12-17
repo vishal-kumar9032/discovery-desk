@@ -24,14 +24,31 @@ test('chatJson (Groq) retries a 429 and falls back to the smaller free model', a
   const fetchImpl = async (url, opts) => {
     const m = JSON.parse(opts.body).model;
     models.push(m);
-    if (m === 'llama-3.3-70b-versatile') return reply('', 429, { 'retry-after': '0' });
+    if (m === 'openai/gpt-oss-120b') return reply('', 429, { 'retry-after': '0' });
     return reply('```json\n{"findings":[]}\n```');
   };
-  const r = await chatJson({ name: 'groq', key: 'k', model: 'llama-3.3-70b-versatile' }, { system: 's', user: 'u' }, { fetchImpl });
+  const p = resolveProvider({ GROQ_API_KEY: 'k' });
+  assert.equal(p.model, 'openai/gpt-oss-120b');
+  const r = await chatJson(p, { system: 's', user: 'u' }, { fetchImpl });
   assert.deepEqual(r.json, { findings: [] });
-  assert.equal(r.model, 'llama-3.1-8b-instant');
+  assert.equal(r.model, 'openai/gpt-oss-20b');
   assert.equal(r.usage.in, 50);
-  assert.equal(models.filter((m) => m === 'llama-3.3-70b-versatile').length, 3);
+  assert.equal(models.filter((m) => m === 'openai/gpt-oss-120b').length, 3);
+});
+
+test('chatJson (Groq) moves to the fallback when a model is retired, and reads GROQ_MODEL', async () => {
+  const bodies = [];
+  const fetchImpl = async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    bodies.push(b);
+    if (b.model === 'old-model') return new Response(JSON.stringify({ error: { message: 'The model `old-model` has been decommissioned' } }), { status: 400 });
+    return reply('{"findings":[]}');
+  };
+  const p = resolveProvider({ GROQ_API_KEY: 'k', GROQ_MODEL: 'old-model' });
+  const r = await chatJson(p, { system: 's', user: 'u', maxTokens: 100 }, { fetchImpl });
+  assert.equal(r.model, 'openai/gpt-oss-20b');
+  assert.equal(bodies[1].reasoning_effort, 'low');
+  assert.ok(bodies[1].max_completion_tokens > 100, 'room for the model to think');
 });
 
 test('chatJson (Gemini) sends the key in a header, not the URL', async () => {

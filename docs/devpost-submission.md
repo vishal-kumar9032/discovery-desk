@@ -33,7 +33,7 @@ It also shows the time saved: the measured agent run plus the founder's review t
 - Plain JavaScript, no framework and no build step. The pipeline runs in the browser; a small Node server (or two Vercel functions) talks to the model.
 - The model only does language work: reading a transcript, naming a theme, writing a question. **Code does every check and every count:** quote grounding, grouping validation, the verdict, blind spots and price parsing.
 - Every model step has a fallback to a rules engine, so a failed or rate-limited call never breaks a run. With no key at all, the whole app runs offline.
-- Free models only: Groq's free tier (Llama 3.3 70B, falling back to Llama 3.1 8B on a rate limit), Google AI Studio's free tier (Gemini 2.5 Flash), or Ollama locally.
+- Free models only: Groq's free tier (gpt-oss-120b, falling back to gpt-oss-20b on a rate limit or a retired model), Google AI Studio's free tier (Gemini 2.5 Flash), or Ollama locally.
 - 23 automated tests cover quote grounding, the offline extractor, grouping checks, the verdict, the model clients (retry and fallback), saved-analysis import checks and the server.
 - An end-to-end test drives headless Chrome through the whole flow, offline and with a stand-in model that invents a quote, and checks that the quote is dropped, that both checkpoints block progress until the founder decides, that the report holds every decision, and that saved analyses survive a reload.
 
@@ -73,8 +73,8 @@ The browser runs the pipeline: setup, extract, ground, group, checkpoint 1, coun
 
 | Model | Provider and plan | Role | Calls per run |
 | --- | --- | --- | --- |
-| Llama 3.3 70B Versatile | Groq, free tier | Extract findings, name themes, draft questions and email | 1 per interview + 2 |
-| Llama 3.1 8B Instant | Groq, free tier | Fallback if the 70B model is rate limited | Only on a rate limit |
+| gpt-oss-120b (open-weight) | Groq, free tier | Extract findings, name themes, draft questions and email | 1 per interview + 2 |
+| gpt-oss-20b (open-weight) | Groq, free tier | Fallback if the larger model is rate limited or unavailable | Only when needed |
 | Gemini 2.5 Flash | Google AI Studio, free tier | Alternative to Groq if that key is set instead | 1 per interview + 2 |
 | Any Ollama model | Runs locally, free | Alternative for fully local use | 1 per interview + 2 |
 | None (rules engine) | Built in | Offline mode and fallback for every step | 0 |

@@ -1,9 +1,9 @@
 // Discovery Desk front end. Plain JavaScript modules, no build step.
-import { escapeHtml as h, parseTurns, wordCount } from './engine/text.js';
+import { escapeHtml as h, parseTurns, wordCount, plural } from './engine/text.js';
 import { runPipeline, generateDrafts } from './engine/pipeline.js';
 import { refreshTheme, TYPE_ORDER } from './engine/cluster.js';
 import {
-  blindSpots, contradictions, verdict, reportMarkdown, pricePoints, fmtPrice, hypothesisPrice,
+  blindSpots, contradictionGroups, verdict, reportMarkdown, offeredPrices, fmtPrice, hypothesisPrice,
 } from './engine/analysis.js';
 import { LIMITS } from './engine/prompts.js';
 import { sample } from './samples/invoices.js';
@@ -185,7 +185,33 @@ function engineLabel() {
   const mode = effectiveMode();
   if (mode === 'offline') return 'Offline rules (no AI)';
   if (state.engine === 'byo') return 'Your free key';
-  return server.ai ? `${server.ai.model} · ${server.ai.plan}` : 'AI';
+  return server.ai ? `${shortModel(server.ai.model)} · ${server.ai.plan}` : 'AI';
+}
+
+/** "openai/gpt-oss-120b" reads as "gpt-oss-120b" in tight spots. */
+function shortModel(m) { return String(m || '').replace(/^[a-z-]+\//, ''); }
+
+/** What actually read the interviews in the last run, which may differ from the setting. */
+function runInfo(log = state.runLog) {
+  if (!log) return null;
+  if (log.mode !== 'ai') return { kind: 'offline', label: 'Offline rules (no AI)' };
+  const ex = (log.calls || []).filter((c) => c.step === 'extract');
+  const failed = ex.filter((c) => !c.ok);
+  const model = shortModel((log.calls || []).find((c) => c.ok && c.model)?.model || log.model || 'AI');
+  const reason = failed[0]?.error || (log.calls || []).find((c) => !c.ok)?.error || '';
+  if (ex.length && failed.length === ex.length) return { kind: 'failed', label: 'Keyword rules (AI failed)', reason, failed };
+  if (failed.length) return { kind: 'partial', label: `${model}, ${failed.length} of ${ex.length} by rules`, model, reason, failed };
+  return { kind: 'ai', label: model, model };
+}
+
+function aiFailureNote(withButton = true) {
+  const r = runInfo();
+  if (!r || (r.kind !== 'failed' && r.kind !== 'partial')) return '';
+  const btn = withButton ? ` <button class="btn sm" data-action="retry-ai" type="button">Try the AI again</button>` : '';
+  if (r.kind === 'failed') {
+    return `<div class="note bad ai-failed"><span><b>AI failed, so these are keyword results.</b> The model didn't answer for any interview${r.reason ? ` (${h(r.reason)})` : ''}, so the rougher keyword rules read them instead.</span>${btn}</div>`;
+  }
+  return `<div class="note warn ai-failed"><span><b>The AI failed for ${r.failed.map((c) => h(c.interviewId)).join(', ')}.</b> Keyword rules read ${r.failed.length === 1 ? 'that interview' : 'those interviews'} instead${r.reason ? ` (${h(r.reason)})` : ''}.</span>${btn}</div>`;
 }
 
 async function ai(task, payload) {
@@ -210,9 +236,12 @@ function renderHeader() {
     </button>`;
   }).join('');
   const pill = $('#engine-pill');
-  const mode = effectiveMode();
-  pill.className = `pill ${mode}`;
-  pill.innerHTML = `<span class="dot"></span>${h(engineLabel())}`;
+  const r = state.step !== 'setup' && !running ? runInfo() : null;
+  const kind = r ? r.kind : effectiveMode();
+  pill.className = `pill ${kind === 'partial' ? 'warn' : kind}`;
+  const text = r ? r.label : engineLabel();
+  pill.innerHTML = `<span class="dot"></span><span class="pill-text">${h(text)}</span>`;
+  pill.title = `${r ? 'What read the interviews in this run' : 'Which engine will read your interviews'}: ${text}`;
 }
 
 /* ---------- Step 1: setup ---------- */
@@ -293,7 +322,7 @@ function renderSetup() {
         </label>
         <div class="note" style="margin-top:12px">
           <span>${effectiveMode() === 'ai'
-            ? `${calls} model calls for ${ivs.length || 'your'} interviews: one per interview, one to group, one to draft follow-ups. Quote checks, counting and the verdict are plain code.`
+            ? `${calls} model calls for ${ivs.length ? plural(ivs.length, 'interview') : 'your interviews'}: one per interview, one to group, one to draft follow-ups. Quote checks, counting and the verdict are plain code.`
             : 'No model calls. Everything runs in this browser.'}</span>
         </div>
       </div>
@@ -368,8 +397,9 @@ function renderRun() {
   return `
   <section class="hero">
     <h1>${done ? 'Analysis finished' : 'Reading your interviews…'}</h1>
-    <p>${h(engineLabel())}. Any quote that isn't found word for word in its interview is dropped before you see it.</p>
+    <p>${h(done && runInfo() ? runInfo().label : engineLabel())}. Any quote that isn't found word for word in its interview is dropped before you see it.</p>
   </section>
+  ${done ? aiFailureNote() : ''}
   <div class="grid-2">
     <div class="card">
       <ol class="timeline">
@@ -387,7 +417,7 @@ function renderRun() {
             detail = `<div class="iv-chips">${chips}</div>`;
           }
           if (s.id === 'ground' && e.status === 'done') detail = `${e.exact} exact · ${e.repaired} matched to the source sentence · <b>${e.dropped} dropped</b> as not found`;
-          if (s.id === 'group' && e.status === 'done') detail = `${e.themes} themes, grouped by ${e.by === 'ai' ? 'the model, then checked by code' : 'keyword rules'}`;
+          if (s.id === 'group' && e.status === 'done') detail = `${plural(e.themes, 'theme')}, grouped by ${e.by === 'ai' ? 'the model, then checked by code' : 'keyword rules'}`;
           if (s.id === 'handoff' && e.status === 'done') detail = 'Nothing counts until you accept it.';
           return `<li class="tl-item ${st}"><span class="tl-icon">${st === 'done' ? '✓' : st === 'running' ? '' : '·'}</span>
             <div><div class="tl-title">${h(s.title)}</div><div class="tl-detail">${detail}</div></div></li>`;
@@ -398,14 +428,14 @@ function renderRun() {
       ${done ? `
       <div class="card">
         <div class="stats">
-          <div class="stat"><b>${state.findings.length}</b><span>quotes kept</span></div>
-          <div class="stat"><b>${state.themes.length}</b><span>findings to review</span></div>
-          <div class="stat"><b>${state.dropped.length}</b><span>quotes dropped</span></div>
+          <div class="stat"><b>${state.findings.length}</b><span>${state.findings.length === 1 ? 'quote' : 'quotes'} kept</span></div>
+          <div class="stat"><b>${state.themes.length}</b><span>${state.themes.length === 1 ? 'finding' : 'findings'} to review</span></div>
+          <div class="stat"><b>${state.dropped.length}</b><span>${state.dropped.length === 1 ? 'quote' : 'quotes'} dropped</span></div>
           <div class="stat"><b>${fmtMs(state.runLog.ms)}</b><span>run time</span></div>
         </div>
-        ${state.runLog.notes.length ? `<div class="note warn" style="margin-top:12px"><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
+        ${state.runLog.notes.length && !['failed', 'partial'].includes(runInfo()?.kind) ? `<div class="note warn" style="margin-top:12px"><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
         <div class="row end" style="margin-top:16px">
-          <button class="btn primary lg" data-goto="review" type="button">Review ${state.themes.length} findings</button>
+          <button class="btn primary lg" data-goto="review" type="button">Review ${plural(state.themes.length, 'finding')}</button>
         </div>
       </div>` : `
       <div class="card"><div class="note"><span>${effectiveMode() === 'ai' ? 'Free-tier models can be slow when busy. If a call fails, that interview is read by the rules engine instead, and the run log says so.' : 'Running in your browser.'}</span></div></div>`}
@@ -444,7 +474,7 @@ async function startRun() {
       themes: r.themes,
       dropped: r.dropped,
       events: { ...events },
-      runLog: { ...r.log, engineLabel: engineLabel(), mode, at: new Date().toISOString() },
+      runLog: { ...r.log, engineLabel: engineLabel(), mode, model: server.ai?.model, at: new Date().toISOString() },
       timing: { runMs: r.log.ms },
     });
   } catch (err) {
@@ -466,7 +496,7 @@ function themeCard(t) {
     <div class="theme-top">
       <span class="chip ${t.type}">${h(TYPE_NAME[t.type])}</span>
       <span class="chip ${t.stance}" title="Relative to your hypothesis">${h(STANCE_NAME[t.stance])}</span>
-      <span class="count"><span class="dots">${state.interviews.map((iv) => `<i class="${t.interviewIds.includes(iv.id) ? 'on' : ''}" title="${h(iv.id)}"></i>`).join('')}</span>${t.interviewIds.length} of ${n} interviews</span>
+      <span class="count"><span class="dots">${state.interviews.map((iv) => `<i class="${t.interviewIds.includes(iv.id) ? 'on' : ''}" title="${h(iv.id)}"></i>`).join('')}</span>${t.interviewIds.length} of ${plural(n, 'interview')}</span>
       <span class="spacer"></span>
       ${t.status !== 'pending' ? `<span class="chip ${t.status === 'accepted' ? 'supports' : 'contradicts'}">${t.status === 'accepted' ? 'Accepted' : 'Rejected'}</span>` : ''}
     </div>
@@ -520,6 +550,7 @@ function renderReview() {
     <div><strong>Your call: which findings count</strong>
     <span class="muted">Accept, edit, merge or reject each one. Only accepted findings feed the verdict. Click a quote to read it in the interview.</span></div>
   </div>
+  ${aiFailureNote()}
   <div class="row between" style="margin-bottom:6px">
     <div class="tabs" role="tablist">
       <button class="tab ${state.filter === 'all' ? 'on' : ''}" data-filter="all" type="button">All ${total}</button>
@@ -532,7 +563,7 @@ function renderReview() {
     <b>${decided} of ${total} decided</b>
     <div class="progress" aria-hidden="true"><div style="width:${total ? (decided / total) * 100 : 0}%"></div></div>
     <span class="spacer"></span>
-    ${decided < total ? `<span class="muted" style="font-size:.85rem">Decide the rest to continue</span>` : ''}
+    ${decided < total ? `<button class="btn sm" data-action="accept-rest" type="button">${decided === 0 ? `Accept all ${total}` : total - decided === 1 ? 'Accept the last one' : `Accept the other ${total - decided}`}</button>` : ''}
     <button class="btn primary" data-action="to-challenge" type="button" ${decided < total ? 'disabled' : ''}>Next: counter-evidence</button>
   </div></div>`;
 }
@@ -540,9 +571,10 @@ function renderReview() {
 /* ---------- Step 4: challenge ---------- */
 
 function renderChallenge() {
-  const cs = contradictions(state);
+  const groups = contradictionGroups(state);
   const spots = blindSpots(state);
-  const answered = cs.filter(({ finding }) => state.responses[finding.id]).length;
+  const answered = groups.filter((g) => state.responses[g.id]).length;
+  const left = groups.length - answered;
   return `
   <section class="hero">
     <h1>What argues against you</h1>
@@ -550,24 +582,27 @@ function renderChallenge() {
   </section>
   <div class="grid-2">
     <div>
-      ${cs.length ? cs.map(({ finding: f, theme }) => {
-        const r = state.responses[f.id];
+      ${groups.length ? groups.map((g) => {
+        const r = state.responses[g.id];
+        const f = g.findings[0];
+        const ids = g.ids.join(',');
         const iv = state.interviews.find((i) => i.id === f.interviewId);
-        const dismissing = state.dismissing === f.id;
+        const dismissing = state.dismissing === g.id;
         return `<div class="contra ${r ? 'answered' : ''}">
-          <blockquote>“${h(f.quote)}”</blockquote>
+          ${g.findings.map((x) => `<blockquote>“${h(x.quote)}”</blockquote>`).join('')}
+          ${g.findings.length > 1 ? `<div class="faint" style="font-size:.8rem;margin:-4px 0 8px">${g.findings.length === 2 ? 'Both quotes are' : 'These quotes are'} from the same person on the same point, so you answer them once.</div>` : ''}
           <div class="row" style="font-size:.82rem;margin-bottom:10px">
             <button class="linkish" data-action="source" data-finding="${h(f.id)}" type="button">${h(f.interviewId)} · ${h(iv?.label || '')}</button>
             <span class="chip ${f.type}">${h(TYPE_NAME[f.type])}</span>
-            ${theme ? `<span class="faint">in “${h(theme.title.slice(0, 50))}” (${theme.status})</span>` : ''}
+            ${g.theme ? `<span class="faint">in “${h(g.theme.title.slice(0, 50))}” (${g.theme.status})</span>` : ''}
           </div>
           ${dismissing ? `<div class="edit-box">
               <input type="text" id="dismiss-reason" maxlength="240" placeholder="Why doesn't this apply? e.g. not our target segment" />
-              <div class="row"><button class="btn bad sm" data-action="dismiss-save" data-id="${h(f.id)}" type="button">Dismiss with this reason</button><button class="btn sm" data-action="dismiss-cancel" type="button">Cancel</button></div>
+              <div class="row"><button class="btn bad sm" data-action="dismiss-save" data-id="${h(g.id)}" data-ids="${h(ids)}" type="button">Dismiss with this reason</button><button class="btn sm" data-action="dismiss-cancel" type="button">Cancel</button></div>
             </div>` : `<div class="row">
-              <button class="btn sm ${r?.kind === 'noted' ? 'good on' : ''}" data-action="respond" data-kind="noted" data-id="${h(f.id)}" type="button">Noted, I keep my hypothesis</button>
-              <button class="btn sm ${r?.kind === 'changes' ? 'good on' : ''}" data-action="respond" data-kind="changes" data-id="${h(f.id)}" type="button">This changes my plan</button>
-              <button class="btn sm ${r?.kind === 'dismiss' ? 'bad on' : ''}" data-action="dismiss" data-id="${h(f.id)}" type="button">Dismiss…</button>
+              <button class="btn sm ${r?.kind === 'noted' ? 'good on' : ''}" data-action="respond" data-kind="noted" data-id="${h(g.id)}" data-ids="${h(ids)}" type="button">Noted, I keep my hypothesis</button>
+              <button class="btn sm ${r?.kind === 'changes' ? 'good on' : ''}" data-action="respond" data-kind="changes" data-id="${h(g.id)}" data-ids="${h(ids)}" type="button">This changes my plan</button>
+              <button class="btn sm ${r?.kind === 'dismiss' ? 'bad on' : ''}" data-action="dismiss" data-id="${h(g.id)}" type="button">Dismiss…</button>
             </div>
             ${r?.kind === 'dismiss' ? `<div class="muted" style="font-size:.84rem;margin-top:6px">Dismissed: ${h(r.reason)}</div>` : ''}`}
         </div>`;
@@ -579,8 +614,12 @@ function renderChallenge() {
         ${spots.length ? spots.map((s) => `<div class="spot"><span><b>${h(s.text)}</b>${s.detail ? `<br/><span class="muted">${h(s.detail)}</span>` : ''}</span></div>`).join('') : '<p class="muted">No obvious gaps.</p>'}
       </div>
       <div class="card">
-        <div class="row between"><b>${answered} of ${cs.length} answered</b>
-        <button class="btn primary" data-action="to-decide" type="button" ${answered < cs.length ? 'disabled' : ''}>Next: decide</button></div>
+        <div class="row between"><b>${answered} of ${groups.length} answered</b>
+        <button class="btn primary" data-action="to-decide" type="button" ${left ? 'disabled' : ''}>Next: decide</button></div>
+        ${left > 1 ? `<div class="row" style="margin-top:10px">
+          <button class="btn sm" data-action="respond-rest" type="button">Mark the other ${left} “Noted, I keep my hypothesis”</button>
+        </div>
+        <p class="faint" style="font-size:.8rem;margin:8px 0 0">Only do this once you've read them. Noted quotes still count against you in the verdict.</p>` : ''}
       </div>
     </div>
   </div>`;
@@ -592,7 +631,7 @@ function renderDecide() {
   const v = verdict(state);
   const n = state.interviews.length;
   const accepted = state.themes.filter((t) => t.status === 'accepted');
-  const prices = state.findings.filter((f) => f.type === 'wtp').flatMap((f) => pricePoints(f.quote).map((p) => ({ ...p, iv: f.interviewId })));
+  const prices = state.findings.filter((f) => f.type === 'wtp').flatMap((f) => offeredPrices(f.quote).map((p) => ({ ...p, iv: f.interviewId })));
   const target = hypothesisPrice(state.hypothesis);
   const d = state.drafts;
   const t = state.timing || {};
@@ -606,6 +645,7 @@ function renderDecide() {
       <div class="verdict ${v.level}">
         <div class="label">Verdict, from accepted evidence only</div>
         <h2>${h(v.headline)}</h2>
+        ${v.why ? `<p class="why">${h(v.why)}${v.change ? ` ${h(v.change)}` : ''}</p>` : ''}
         <ul class="rules">${v.rules.map((r, i) => `<li><span>${ruleOk[i] ? '✓' : '✕'}</span><span>${h(r)}</span></li>`).join('')}</ul>
         <p class="faint" style="font-size:.8rem;margin:10px 0 0">Counted by interview, not by quote, so one talkative person can't outweigh three quiet ones. Plain rules, no model.</p>
       </div>
@@ -671,7 +711,7 @@ function renderLog() {
   const tin = calls.reduce((a, c) => a + (c.in || 0), 0);
   const tout = calls.reduce((a, c) => a + (c.out || 0), 0);
   return `
-    <p><b>Engine:</b> ${h(l.engineLabel)}<br/><b>Run at:</b> ${h(new Date(l.at).toLocaleString())}<br/>
+    <p><b>Engine:</b> ${h(runInfo(l)?.label || l.engineLabel)}<br/><b>Run at:</b> ${h(new Date(l.at).toLocaleString())}<br/>
     <b>Agent time:</b> ${fmtMs(l.ms)} · <b>Grouping:</b> ${l.groupedBy === 'ai' ? 'model, checked by code' : 'rules'}</p>
     ${calls.length ? `
     <h3>Model calls (${calls.length})</h3>
@@ -829,6 +869,13 @@ document.addEventListener('click', async (e) => {
     case 'clear-iv': if (confirm('Remove all interviews?')) set({ interviews: [] }); break;
     case 'view-iv': showSource(id, null); break;
     case 'run': await startRun(); break;
+    case 'retry-ai': {
+      const decided = state.themes.some((t) => t.status !== 'pending') || Object.keys(state.responses || {}).length;
+      if (decided && !confirm('Run the AI again? Your decisions on these findings will be cleared.')) break;
+      await startRun();
+      break;
+    }
+    case 'accept-rest': set({ themes: state.themes.map((t) => (t.status === 'pending' ? { ...t, status: 'accepted' } : t)) }); toast('Accepted the rest. You can still reject any of them.'); break;
     case 'open-log': openLog(); break;
     case 'source': {
       const f = state.findings.find((x) => x.id === el.dataset.finding);
@@ -858,13 +905,32 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'to-challenge': advance('challenge'); break;
-    case 'respond': set({ responses: { ...state.responses, [id]: { kind: el.dataset.kind } }, dismissing: null }); break;
+    case 'respond': {
+      const resp = { ...state.responses };
+      for (const x of (el.dataset.ids || id).split(',')) resp[x] = { kind: el.dataset.kind };
+      set({ responses: resp, dismissing: null });
+      break;
+    }
+    case 'respond-rest': {
+      const resp = { ...state.responses };
+      let n = 0;
+      for (const g of contradictionGroups(state)) {
+        if (resp[g.id]) continue;
+        n += 1;
+        for (const x of g.ids) resp[x] = { kind: 'noted' };
+      }
+      set({ responses: resp, dismissing: null });
+      toast(`Marked the other ${n} as noted. You can still change any of them.`);
+      break;
+    }
     case 'dismiss': set({ dismissing: id }); break;
     case 'dismiss-cancel': set({ dismissing: null }); break;
     case 'dismiss-save': {
       const reason = $('#dismiss-reason').value.trim();
       if (reason.length < 4) return toast('Give a short reason so future-you knows why.');
-      set({ responses: { ...state.responses, [id]: { kind: 'dismiss', reason } }, dismissing: null });
+      const resp = { ...state.responses };
+      for (const x of (el.dataset.ids || id).split(',')) resp[x] = { kind: 'dismiss', reason };
+      set({ responses: resp, dismissing: null });
       break;
     }
     case 'to-decide': advance('decide'); break;
