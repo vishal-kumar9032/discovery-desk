@@ -33,7 +33,8 @@ It also shows the time saved: the measured agent run plus the founder's review t
 - Plain JavaScript, no framework and no build step. The pipeline runs in the browser; a small Node server (or two Vercel functions) talks to the model.
 - The model only does language work: reading a transcript, naming a theme, writing a question. **Code does every check and every count:** quote grounding, grouping validation, the verdict, blind spots and price parsing.
 - Every model step has a fallback to a rules engine, so a failed or rate-limited call never breaks a run. With no key at all, the whole app runs offline.
-- Free models only: Groq's free tier (gpt-oss-120b, falling back to gpt-oss-20b on a rate limit or a retired model), Google AI Studio's free tier (Gemini 2.5 Flash), or Ollama locally.
+- Free models only: Groq's free tier (gpt-oss-120b, falling back to gpt-oss-20b), Google AI Studio's free tier (Gemini 3.5 Flash-Lite), OpenRouter's free models, or Ollama locally.
+- Automatic switching: with more than one key set, each request goes to Groq first, then Gemini, then OpenRouter. When one hits its free limit, times out or rejects the model, the next one answers, and a provider that ran out for the day is skipped until its allowance resets. The run log names the provider and model that answered each step.
 - 23 automated tests cover quote grounding, the offline extractor, grouping checks, the verdict, the model clients (retry and fallback), saved-analysis import checks and the server.
 - An end-to-end test drives headless Chrome through the whole flow, offline and with a stand-in model that invents a quote, and checks that the quote is dropped, that both checkpoints block progress until the founder decides, that the report holds every decision, and that saved analyses survive a reload.
 
@@ -75,7 +76,8 @@ The browser runs the pipeline: setup, extract, ground, group, checkpoint 1, coun
 | --- | --- | --- | --- |
 | gpt-oss-120b (open-weight) | Groq, free tier | Extract findings, name themes, draft questions and email | 1 per interview + 2 |
 | gpt-oss-20b (open-weight) | Groq, free tier | Fallback if the larger model is rate limited or unavailable | Only when needed |
-| Gemini 2.5 Flash | Google AI Studio, free tier | Alternative to Groq if that key is set instead | 1 per interview + 2 |
+| Gemini 3.5 Flash-Lite (3.6 Flash as fallback) | Google AI Studio, free tier | Answers when Groq hits its free limit or fails | Only when needed |
+| openrouter/free (picks a free model) | OpenRouter, free models | Answers when Groq and Gemini both fail | Only when needed |
 | Any Ollama model | Runs locally, free | Alternative for fully local use | 1 per interview + 2 |
 | None (rules engine) | Built in | Offline mode and fallback for every step | 0 |
 
@@ -117,9 +119,9 @@ The agent proposes; the founder decides. There are two hard checkpoints and one 
 
 ## Responsible AI
 
-**Data.** Interviews contain personal data. The app asks for none it does not need; we recommend removing names and getting interviewees' consent before pasting. Analyses are saved in the browser's local storage until the founder deletes them under Analyses. An exported analysis file holds the interview text, so it should be shared with the same care. The server keeps no interview text and has no database. With a hosted model, the text is sent to that provider (Groq or Google) for processing under their terms; founders who cannot accept that can use Ollama or offline mode.
+**Data.** Interviews contain personal data. The app asks for none it does not need; we recommend removing names and getting interviewees' consent before pasting. Analyses are saved in the browser's local storage until the founder deletes them under Analyses. An exported analysis file holds the interview text, so it should be shared with the same care. The server keeps no interview text and has no database. With a hosted model, the text is sent to whichever provider answers (Groq, Google or OpenRouter, which passes it to the free model it picks) for processing under their terms; founders who cannot accept that can use Ollama or offline mode.
 
-**Privacy.** A founder's own model key stays in their browser tab (sessionStorage) and is sent only with their requests. Server keys are environment variables and never reach the browser.
+**Privacy.** Model keys are server environment variables and never reach the browser. The app has no field for a visitor's own key, so nobody has to paste a secret into it.
 
 **Limitations.**
 - English transcripts work best. Others may work with a model but are not tested.

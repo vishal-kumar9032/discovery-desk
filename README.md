@@ -57,19 +57,24 @@ The app is better with a model: it reads nuance the keyword rules miss and write
 
 | Option | How |
 | --- | --- |
-| Groq free tier (default) | Create a free key at console.groq.com, then `GROQ_API_KEY=... npm start` |
-| Pick another Groq model | `GROQ_MODEL=openai/gpt-oss-120b` (default) and `GROQ_FALLBACK_MODEL=openai/gpt-oss-20b`. Visit `/api/status?check=1` to run one small test call and see whether its quotes match the text. |
-| Google AI Studio free tier | Create a free key at aistudio.google.com, then `GEMINI_API_KEY=... npm start` |
+| Groq free tier (tried first) | Create a free key at console.groq.com, then `GROQ_API_KEY=... npm start`. Models: `GROQ_MODEL=openai/gpt-oss-120b` (default) and `GROQ_FALLBACK_MODEL=openai/gpt-oss-20b`. |
+| Google AI Studio free tier | Create a free key at aistudio.google.com, then `GEMINI_API_KEY=...`. Models: `GEMINI_MODEL=gemini-3.5-flash-lite` (default) and `GEMINI_FALLBACK_MODEL=gemini-3.6-flash`. |
+| OpenRouter free models | Create a free key at openrouter.ai, then `OPENROUTER_API_KEY=...`. Models: `OPENROUTER_MODEL=openrouter/free` (default, picks a free model) and `OPENROUTER_FALLBACK_MODEL`. |
 | Ollama on your machine | `ollama pull llama3.1:8b`, then `OLLAMA_URL=http://localhost:11434 OLLAMA_MODEL=llama3.1:8b npm start` |
-| Your own key in the browser | Choose "Use my own free key" on the setup screen. The key stays in your browser tab (sessionStorage) and is sent only with each request. |
+
+**Automatic switching.** Set more than one key and the server tries them in order: Groq, then Gemini, then OpenRouter. When one hits its free limit (a 429 or a quota error), times out or rejects the model, the next one answers the same request. A provider that ran out of its daily allowance is skipped until midnight UTC (at most 6 hours), and one that hit a per-minute limit is skipped for about a minute. Change the order with `AI_PROVIDER_ORDER=gemini,groq,openrouter`. The run log shows which provider and model answered each step. If every provider fails, that step falls back to the rules and the app says so.
+
+**Checking keys.** Visit `/api/status?check=1` to run one small test call through the chain, or `/api/status?check=all` to test each provider separately and see whether its quotes match the text.
+
+Model keys live only on the server, as environment variables. The app has no field for a visitor's own key.
 
 You can also copy `.env.example` to `.env`. The server loads it on start. Never commit `.env`.
 
 ## Deploy your own copy (Vercel, free)
 
 1. Import this repository in Vercel. No build step is needed: `vercel.json` serves `public/` and runs `api/*.js` as functions.
-2. Add `GROQ_API_KEY` (or `GEMINI_API_KEY`) under Project Settings, Environment Variables.
-3. Deploy. Without a key the deployed app still works in offline mode, and visitors can paste their own free key.
+2. Add `GROQ_API_KEY`, `GEMINI_API_KEY` and/or `OPENROUTER_API_KEY` under Project Settings, Environment Variables. More keys mean more free requests a day.
+3. Deploy. Without a key the deployed app still works in offline mode.
 
 ## How it is built
 
@@ -90,7 +95,7 @@ You can also copy `.env.example` to `.env`. The server loads it on start. Never 
 | `public/engine/analysis.js` | Prices, counter-evidence, blind spots, verdict, report |
 | `public/library.js` | Saved analyses: export, import and checking imported files |
 | `public/engine/prompts.js` | Prompts, limits and output validation |
-| `lib/llm.js` | Groq, Gemini and Ollama clients with retry and fallback |
+| `lib/llm.js` | Groq, Gemini, OpenRouter and Ollama clients, with retry, model fallback and automatic switching between providers |
 | `lib/handlers.js` | Request checks and rate limit |
 | `api/` | Vercel functions |
 | `server.js` | Local server |

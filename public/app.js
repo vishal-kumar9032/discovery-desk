@@ -12,7 +12,6 @@ import { newId, displayName, summary, exportAnalysis, importAnalysis } from './l
 const LEGACY_KEY = 'discovery-desk:v1';
 const INDEX_KEY = 'discovery-desk:index:v1';
 const A_KEY = (id) => `discovery-desk:analysis:${id}`;
-const KEY_STORE = 'discovery-desk:model-key';
 const STEPS = [
   { id: 'setup', label: 'Interviews' },
   { id: 'run', label: 'Analysis' },
@@ -41,7 +40,7 @@ function freshState() {
     hypothesis: '',
     segment: '',
     interviews: [],
-    engine: 'auto', // auto | byo | offline
+    engine: 'auto', // auto | offline
     findings: [],
     themes: [],
     dropped: [],
@@ -165,7 +164,6 @@ function set(patch, { render: doRender = true } = {}) {
   save();
   if (doRender) render();
 }
-function userKey() { return sessionStorage.getItem(KEY_STORE) || ''; }
 
 function toast(msg, ms = 2600) {
   const t = $('#toast');
@@ -177,15 +175,24 @@ function toast(msg, ms = 2600) {
 
 function effectiveMode() {
   if (state.engine === 'offline') return 'offline';
-  if (state.engine === 'byo') return userKey() ? 'ai' : 'offline';
   return server.mode === 'ai' ? 'ai' : 'offline';
 }
 
 function engineLabel() {
   const mode = effectiveMode();
   if (mode === 'offline') return 'Offline rules (no AI)';
-  if (state.engine === 'byo') return 'Your free key';
-  return server.ai ? `${shortModel(server.ai.model)} · ${server.ai.plan}` : 'AI';
+  if (!server.ai) return 'AI';
+  const chain = server.ai.chain || [server.ai];
+  return chain.length > 1 ? `${chain.map((c) => c.label || c.provider).join(' → ')}` : `${server.ai.label || server.ai.provider} · ${shortModel(server.ai.model)}`;
+}
+
+const PROVIDER_LABEL = { groq: 'Groq', gemini: 'Gemini', openrouter: 'OpenRouter', ollama: 'Ollama' };
+
+/** Which free providers this server has, in the order it tries them. */
+function chainText() {
+  const chain = server.ai?.chain || (server.ai ? [server.ai] : []);
+  if (chain.length < 2) return `${h(chain[0]?.label || chain[0]?.provider || '')} ${h(shortModel(chain[0]?.model))}, free tier. If it fails, the offline rules take over and the page says so.`;
+  return `Tries ${chain.map((c) => `<b>${h(c.label || c.provider)}</b> (${h(shortModel(c.model))})`).join(', then ')}. When one hits its free limit, the next one answers.`;
 }
 
 /** "openai/gpt-oss-120b" reads as "gpt-oss-120b" in tight spots. */
@@ -197,7 +204,11 @@ function runInfo(log = state.runLog) {
   if (log.mode !== 'ai') return { kind: 'offline', label: 'Offline rules (no AI)' };
   const ex = (log.calls || []).filter((c) => c.step === 'extract');
   const failed = ex.filter((c) => !c.ok);
-  const model = shortModel((log.calls || []).find((c) => c.ok && c.model)?.model || log.model || 'AI');
+  const okCalls = (log.calls || []).filter((c) => c.ok && c.model);
+  const who = [...new Set(okCalls.map((c) => PROVIDER_LABEL[c.provider] || c.provider).filter(Boolean))];
+  const model = who.length > 1
+    ? who.join(' + ')
+    : `${who[0] ? `${who[0]} · ` : ''}${shortModel(okCalls[0]?.model || log.model || 'AI')}`;
   const reason = failed[0]?.error || (log.calls || []).find((c) => !c.ok)?.error || '';
   if (ex.length && failed.length === ex.length) return { kind: 'failed', label: 'Keyword rules (AI failed)', reason, failed };
   if (failed.length) return { kind: 'partial', label: `${model}, ${failed.length} of ${ex.length} by rules`, model, reason, failed };
@@ -216,7 +227,6 @@ function aiFailureNote(withButton = true) {
 
 async function ai(task, payload) {
   const headers = { 'content-type': 'application/json' };
-  if (state.engine === 'byo' && userKey()) headers['x-user-model-key'] = userKey();
   const res = await fetch('api/ai', { method: 'POST', headers, body: JSON.stringify({ task, payload }) });
   let body = null;
   try { body = await res.json(); } catch { /* not JSON */ }
@@ -305,15 +315,8 @@ function renderSetup() {
         <div class="card-head"><h2>3. How to read them</h2></div>
         <label class="engine-opt ${sel === 'auto' ? 'sel' : ''} ${aiAvail ? '' : 'disabled'}">
           <input type="radio" name="engine" value="auto" ${sel === 'auto' ? 'checked' : ''} ${aiAvail ? '' : 'disabled'} />
-          <span><b>Groq model on this server</b>
-          <small>${aiAvail ? `${h(server.ai.model)} via ${h(server.ai.plan)}.` : 'No key is set on this server yet. Use your own key or the offline rules.'}</small></span>
-        </label>
-        <label class="engine-opt ${sel === 'byo' ? 'sel' : ''}">
-          <input type="radio" name="engine" value="byo" ${sel === 'byo' ? 'checked' : ''} />
-          <span><b>My own free key</b>
-          <small>A Groq (gsk_…) or Gemini (AIza…) key. Kept in this tab only and sent with each request, never stored on the server.</small>
-          ${sel === 'byo' ? `<input type="password" id="byo-key" autocomplete="off" placeholder="Paste a free Groq or Gemini key" value="${h(userKey())}" style="margin-top:8px" />` : ''}
-          </span>
+          <span><b>Free AI models</b>
+          <small>${aiAvail ? chainText() : 'No model key is set on this server yet, so the offline rules will read your interviews.'}</small></span>
         </label>
         <label class="engine-opt ${sel === 'offline' ? 'sel' : ''}">
           <input type="radio" name="engine" value="offline" ${sel === 'offline' ? 'checked' : ''} />
@@ -334,7 +337,7 @@ function renderSetup() {
           </div>
           <button class="btn primary lg" data-action="run" type="button" ${canRun ? '' : 'disabled'}>Analyze interviews</button>
         </div>
-        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Nothing is sent to anyone. Interviews go only to the model you picked, and your work is saved in this browser.</p>
+        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Nothing is sent to anyone. Interviews go only to the free AI models listed above, if you picked them, and your work is saved in this browser.</p>
       </div>
     </div>
   </div>`;
@@ -715,8 +718,8 @@ function renderLog() {
     <b>Agent time:</b> ${fmtMs(l.ms)} · <b>Grouping:</b> ${l.groupedBy === 'ai' ? 'model, checked by code' : 'rules'}</p>
     ${calls.length ? `
     <h3>Model calls (${calls.length})</h3>
-    <table><thead><tr><th>Step</th><th>Model</th><th class="num">Tokens in</th><th class="num">Out</th><th class="num">Time</th></tr></thead><tbody>
-    ${calls.map((c) => `<tr><td>${h(c.step)}${c.interviewId ? ` ${h(c.interviewId)}` : ''}${c.ok ? '' : ' <span class="chip contradicts">failed</span>'}</td><td>${h(c.model || '-')}</td><td class="num">${c.in || 0}</td><td class="num">${c.out || 0}</td><td class="num">${fmtMs(c.ms)}</td></tr>`).join('')}
+    <table><thead><tr><th>Step</th><th>Answered by</th><th class="num">Tokens in</th><th class="num">Out</th><th class="num">Time</th></tr></thead><tbody>
+    ${calls.map((c) => `<tr><td>${h(c.step)}${c.interviewId ? ` ${h(c.interviewId)}` : ''}${c.ok ? '' : ' <span class="chip contradicts">failed</span>'}</td><td>${c.ok ? h(`${PROVIDER_LABEL[c.provider] || c.provider || ''} · ${shortModel(c.model)}`) : '-'}${c.skipped?.length ? `<br/><small class="faint">after ${h(c.skipped.map((x) => PROVIDER_LABEL[x.provider] || x.provider).join(', '))} failed</small>` : ''}</td><td class="num">${c.in || 0}</td><td class="num">${c.out || 0}</td><td class="num">${fmtMs(c.ms)}</td></tr>`).join('')}
     <tr><th>Total</th><th></th><th class="num">${tin.toLocaleString()}</th><th class="num">${tout.toLocaleString()}</th><th></th></tr>
     </tbody></table>` : '<p class="muted">No model calls: this run used the offline rules engine.</p>'}
     <h3 style="margin-top:16px">Quote check</h3>
@@ -1036,7 +1039,6 @@ document.addEventListener('input', (e) => {
     const btn = $('[data-action="run"]');
     if (btn) btn.disabled = !(state.hypothesis.trim().length >= 10 && state.interviews.length);
   }
-  if (t.id === 'byo-key') { sessionStorage.setItem(KEY_STORE, t.value.trim()); renderHeader(); }
   if (t.dataset.qtext !== undefined) {
     const qs = state.drafts.questions.map((q, i) => (i === Number(t.dataset.qtext) ? { ...q, question: t.value } : q));
     state.drafts = { ...state.drafts, questions: qs };

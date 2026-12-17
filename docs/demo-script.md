@@ -10,7 +10,7 @@ On screen: a folder of eight transcript files, then the Discovery Desk setup scr
 
 **0:15 to 0:35. Setup**
 Press **Load sample: 8 interviews**. Point at the hypothesis.
-> "Here's a hypothesis: freelance designers lose three hours a week chasing invoices and would pay 499 rupees a month for a tool. Eight interviews, all fictional for this demo. The engine is OpenAI's open-weight gpt-oss-120b on Groq's free tier."
+> "Here's a hypothesis: freelance designers lose three hours a week chasing invoices and would pay 499 rupees a month for a tool. Eight interviews, all fictional for this demo. The engine is OpenAI's open-weight gpt-oss-120b on Groq's free tier, and if Groq hits its free limit the app switches to the next free provider by itself."
 
 **0:35 to 0:55. The run**
 Press **Analyze interviews**. Let the timeline fill.

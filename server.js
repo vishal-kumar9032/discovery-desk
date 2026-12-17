@@ -42,13 +42,13 @@ export function createServer() {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/api/status') return send(res, 200, url.searchParams.get('check') === '1' ? { ...status(), check: await probe() } : status());
+      if (url.pathname === '/api/status') return send(res, 200, ['1', 'all'].includes(url.searchParams.get('check')) ? { ...status(), check: await probe({ all: url.searchParams.get('check') === 'all' }) } : status());
       if (url.pathname === '/api/ai') {
         if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'Use POST.' });
         let body;
         try { body = JSON.parse((await readBody(req)) || '{}'); } catch (e) { return send(res, e.status || 400, { ok: false, error: e.status ? e.message : 'Invalid JSON.' }); }
         try {
-          const out = await runAiTask(body, { userKey: req.headers['x-user-model-key'], ip: req.socket.remoteAddress });
+          const out = await runAiTask(body, { ip: req.socket.remoteAddress });
           return send(res, 200, { ok: true, ...out });
         } catch (err) {
           const { status: code, body: b } = errorBody(err);

@@ -82,6 +82,9 @@ async function fullFlow(page, label) {
   await click(page, '[data-action="load-sample"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-action="remove-iv"]').length === 8);
   log('sample loaded: 8 interviews');
+  const engines = await page.$$eval('input[name="engine"]', (els) => els.map((e) => e.value));
+  assert.deepEqual(engines.sort(), ['auto', 'offline'], 'only server models or offline rules, no own-key option');
+  assert.doesNotMatch(await text(page), /own (free )?key/i);
   await shot(page, '2-setup-sample');
 
   await click(page, '[data-action="run"]');

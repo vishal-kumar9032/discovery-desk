@@ -122,7 +122,7 @@ export async function runPipeline({ hypothesis, segment = '', interviews, mode, 
 }
 
 function meta(r) {
-  return { provider: r.provider, model: r.model, in: r.usage?.in || 0, out: r.usage?.out || 0 };
+  return { provider: r.provider, model: r.model, in: r.usage?.in || 0, out: r.usage?.out || 0, ...(r.skipped?.length ? { skipped: r.skipped } : {}) };
 }
 
 /** Checkpoint 2 material. AI drafts if available, else templates. */

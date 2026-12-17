@@ -169,7 +169,7 @@ export function sanitizeAnalysis(raw) {
     hypothesis: str(s.hypothesis, LIMITS.maxHypothesisChars),
     segment: str(s.segment, 200),
     interviews,
-    engine: oneOf(s.engine, ['auto', 'byo', 'offline'], 'auto'),
+    engine: oneOf(s.engine, ['auto', 'offline'], 'auto'),
     findings,
     themes,
     dropped: arr(s.dropped, 200).map((d) => ({ interviewId: ivIds.has(d?.interviewId) ? d.interviewId : '', quote: str(d?.quote, 1000), summary: str(d?.summary, 300), reason: str(d?.reason, 200) })),
