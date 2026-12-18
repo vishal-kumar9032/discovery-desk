@@ -199,7 +199,6 @@ input[type=number] { width: 90px; }
 .pill .pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pill .dot { flex: none;  width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .pill.ai .dot { background: var(--good); }
-.pill.offline .dot { background: var(--warn); }
 .pill.failed { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
 .pill.failed .dot { background: var(--bad); }
 .pill.warn .dot { background: var(--warn); }
@@ -236,11 +235,10 @@ input[type=number] { width: 90px; }
 .empty { text-align: center; padding: 26px 12px; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: 6px; }
 .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); }
 
-.engine-opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; }
-.engine-opt.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-.engine-opt.disabled { opacity: .55; cursor: not-allowed; }
-.engine-opt input { margin-top: 4px; }
-.engine-opt b { display: block; }
+.engine-box { padding: 11px 12px; border: 1px solid var(--border); border-radius: 6px; }
+.engine-box b { display: block; margin-bottom: 2px; }
+.engine-box small { color: var(--muted); }
+.engine-box.down { background: var(--bad-soft); border-color: transparent; }
 
 /* Run timeline */
 .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -250,13 +248,15 @@ input[type=number] { width: 90px; }
 .tl-item.running .tl-icon { border-color: var(--accent); color: var(--accent); }
 .tl-item.running .tl-icon::after { content: ""; width: 14px; height: 14px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 .tl-item.done .tl-icon { background: var(--good-soft); color: var(--good); border-color: transparent; }
+.tl-item.failed .tl-icon { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.run-error { border-color: var(--bad); }
 .tl-title { font-weight: 600; }
 .tl-detail { font-size: .87rem; color: var(--muted); }
 .iv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .iv-chip { font-size: .75rem; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
 .iv-chip.running { border-color: var(--accent); color: var(--accent); }
 .iv-chip.done { background: var(--good-soft); color: var(--good); border-color: transparent; }
-.iv-chip.fallback { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.iv-chip.failed { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }

@@ -1,8 +1,9 @@
-// End-to-end test in a real headless Chrome: the whole founder flow, twice.
-//   1. Offline rules engine, no key.
-//   2. "Free model" mode, with /api/ai answered by a stand-in model that also
-//      invents one quote, to prove the quote check drops it.
-// Plus saved analyses: reload, switch, export, import, delete.
+// End-to-end test in a real headless Chrome: the whole founder flow, with
+// /api/ai answered by a stand-in model that also invents one quote, to prove the
+// quote check drops it. With AI_FIXTURE=path/to/live-responses.json the answers
+// are replayed from real responses the live models gave instead (used for the
+// screenshots). Also: saved analyses (reload, switch, export, import, delete),
+// a server with no AI set up, failed calls with Try again, and phone width.
 //
 // Needs puppeteer-core and a Chrome. Either set CHROME_PATH to your Chrome, or:
 //   npm i --no-save puppeteer-core @sparticuz/chromium
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createServer } from '../server.js';
+import { standInAi } from '../test/stand-in-ai.mjs';
 
 const puppeteer = (await import('puppeteer-core')).default;
 let executablePath = process.env.CHROME_PATH;
@@ -31,7 +33,29 @@ const browser = await puppeteer.launch({ executablePath, args: [...args, '--wind
 const errors = [];
 const log = (...m) => console.log('  ✓', ...m);
 
-async function newPage(fakeAi) {
+const AI_STATUS = { ok: true, mode: 'ai', ai: { provider: 'groq', model: 'openai/gpt-oss-120b', label: 'Groq', plan: 'free', chain: [
+  { provider: 'groq', label: 'Groq', model: 'openai/gpt-oss-120b' },
+  { provider: 'gemini', label: 'Gemini', model: 'gemini-3.5-flash-lite' },
+  { provider: 'openrouter', label: 'OpenRouter', model: 'openrouter/free' },
+] } };
+
+// Real answers the live models gave for the sample, if a fixture is given.
+let fixture = null;
+if (process.env.AI_FIXTURE) fixture = JSON.parse(readFileSync(process.env.AI_FIXTURE, 'utf8'));
+function replay(task, payload) {
+  if (!fixture) return null;
+  const key = task === 'extract' ? `extract:${payload.interview.id}` : task;
+  const hit = fixture.answers[key];
+  if (!hit) return null;
+  if (task === 'group') {
+    const ids = new Set(payload.findings.map((f) => f.id));
+    if (!hit.result.every((g) => g.ids.every((id) => ids.has(id)))) return null; // findings differ from the recording
+  }
+  return { ok: true, ...hit };
+}
+const answer = (task, payload, opts) => replay(task, payload) || standInAi(task, payload, opts);
+
+async function newPage(fakeAi, statusBody = AI_STATUS) {
   const page = await browser.newPage();
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(`console: ${m.text()}`); });
@@ -40,7 +64,7 @@ async function newPage(fakeAi) {
     page.on('request', (req) => {
       const url = new URL(req.url());
       if (url.pathname === '/api/status') {
-        return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, mode: 'ai', ai: { provider: 'groq', model: 'stand-in model', plan: 'test' } }) });
+        return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(statusBody) });
       }
       if (url.pathname === '/api/ai') {
         const { task, payload } = JSON.parse(req.postData());
@@ -59,7 +83,7 @@ async function newPage(fakeAi) {
 
 const click = (page, sel) => page.$eval(sel, (el) => el.click());
 const text = (page) => page.$eval('#main', (el) => el.innerText);
-let shooting = true; // screenshots come from the offline pass, which shows the real engine label
+let shooting = true;
 async function shot(page, name) { if (shots && shooting) await page.evaluate(() => document.querySelector('#toast')?.classList.remove('show')).then(() => new Promise((r) => setTimeout(r, 250))).then(() => page.screenshot({ path: join(shots, `${name}.png`), fullPage: false })); }
 async function waitFile(dir, re, ms = 5000) {
   const end = Date.now() + ms;
@@ -82,9 +106,9 @@ async function fullFlow(page, label) {
   await click(page, '[data-action="load-sample"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-action="remove-iv"]').length === 8);
   log('sample loaded: 8 interviews');
-  const engines = await page.$$eval('input[name="engine"]', (els) => els.map((e) => e.value));
-  assert.deepEqual(engines.sort(), ['auto', 'offline'], 'only server models or offline rules, no own-key option');
-  assert.doesNotMatch(await text(page), /own (free )?key/i);
+  assert.equal(await page.$('input[name="engine"]'), null, 'no engine choice: every run uses the AI models');
+  assert.doesNotMatch(await text(page), /own (free )?key|offline|keyword rules/i);
+  assert.match(await text(page), /Groq.*then.*Gemini.*then.*OpenRouter/s);
   await shot(page, '2-setup-sample');
 
   await click(page, '[data-action="run"]');
@@ -188,13 +212,16 @@ async function fullFlow(page, label) {
 }
 
 try {
-  // ---------- 1. Offline ----------
-  const p1 = await newPage(null);
-  const r1 = await fullFlow(p1, 'Offline rules engine');
-  assert.match(r1.logText, /No model calls/);
+  // ---------- 1. The whole flow with the AI ----------
+  const p1 = await newPage((t, p) => answer(t, p, { invent: !fixture }));
+  const r1 = await fullFlow(p1, fixture ? 'Full flow, replaying real model answers' : 'Full flow, stand-in model');
+  assert.match(r1.logText, /Model calls \(10\)/);
+  assert.doesNotMatch(r1.logText, /keyword|rules/i);
+  if (!fixture) assert.match(r1.logText, /Invented by the model|I would pay anything/);
   assert.doesNotMatch(r1.runText, /\b1 (interviews|themes|findings)\b/);
-  assert.match(r1.report, /Thanks again for talking with me/);
   assert.doesNotMatch(r1.report, /\?\./);
+  log(`model run logged 10 calls${fixture ? '' : ' and the invented quote was dropped'}`);
+  shooting = false;
 
   // The header fits at common laptop and tablet widths, with no sideways scroll.
   for (const width of [1051, 1280, 1366, 1440, 1024, 768, 390]) {
@@ -257,33 +284,30 @@ try {
   log('a wrong file is refused with a clear message');
   await p1.close();
 
-  // ---------- 2. Free-model mode with a stand-in model ----------
-  const fake = (task, payload) => {
-    const usage = { in: 700, out: 120 };
-    if (task === 'extract') {
-      const sentences = payload.interview.text.split('\n').filter((l) => !/^interviewer:/i.test(l)).map((l) => l.replace(/^[^:]{1,30}:\s*/, '')).filter((l) => l.split(' ').length > 6);
-      const result = sentences.slice(0, 3).map((q, i) => ({ type: ['pain', 'workaround', 'wtp'][i], quote: q.split(/(?<=[.?!])\s/)[0], summary: q.slice(0, 80), stance: /\b(not|no|never|wouldn't|don't)\b/i.test(q) ? 'contradicts' : 'supports', strength: 2 }));
-      if (payload.interview.id === 'I1') result.push({ type: 'pain', quote: 'I would pay anything to never chase a client again', summary: 'Invented by the model', stance: 'supports', strength: 3 });
-      return { ok: true, result, usage, provider: 'groq', model: 'stand-in model' };
-    }
-    if (task === 'group') return { ok: true, result: payload.findings.map((f) => ({ title: f.summary.slice(0, 60), ids: [f.id] })), usage, provider: 'groq', model: 'stand-in model' };
-    if (task === 'drafts') return { ok: true, result: { questions: [{ question: 'What did you do the last time a client paid late?', why: 'Story, not opinion' }, { question: 'What would make ₹499 a month worth it?', why: 'Tests price' }], email: { subject: 'Follow-up', body: 'Hi, could we talk for 15 minutes?' } }, usage, provider: 'groq', model: 'stand-in model' };
-    return { ok: false, error: 'unknown' };
-  };
-  shooting = false;
-  const p2 = await newPage(fake);
-  const r2 = await fullFlow(p2, 'Free-model mode (stand-in model)');
-  assert.match(r2.logText, /Invented by the model|I would pay anything/);
-  assert.match(r2.logText, /Model calls \(10\)/);
-  log('model run logged 10 calls and the invented quote was dropped');
+  // ---------- 2. No AI set up on the server ----------
+  const p2 = await newPage(() => ({ __status: 503, ok: false, error: 'No AI model is set up on this server.' }), { ok: true, mode: 'none', ai: null });
+  await p2.goto(base, { waitUntil: 'networkidle0' });
+  await p2.evaluate(() => localStorage.clear());
+  await p2.reload({ waitUntil: 'networkidle0' });
+  await click(p2, '[data-action="load-sample"]');
+  await p2.waitForFunction(() => document.querySelectorAll('[data-action="remove-iv"]').length === 8);
+  assert.match(await text(p2), /AI models aren't set up on this server/);
+  assert.equal(await p2.$eval('[data-action="run"]', (b) => b.disabled), true, 'Run is off when no model is set up');
+  assert.match(await p2.$eval('#engine-pill', (el) => el.innerText), /not set up/);
+  log('with no AI set up, the page says so and Run is off');
   await p2.close();
 
-  // ---------- 3. Every model call fails, then a retry works ----------
-  let aiDown = true;
-  const flaky = (task, payload) => (aiDown
-    ? { __status: 502, ok: false, error: 'The model openai/old-model has been decommissioned' }
-    : fake(task, payload));
-  shooting = true;
+  // ---------- 3. Failed calls: a clear error, and Try again repeats only what failed ----------
+  let mode = 'all-down';
+  const calls = [];
+  const flaky = (task, payload) => {
+    calls.push(task === 'extract' ? payload.interview.id : task);
+    if (mode === 'all-down') return { __status: 502, ok: false, error: 'All free models failed: groq rate limit, gemini quota, openrouter timeout' };
+    if (mode === 'I3-down' && task === 'extract' && payload.interview.id === 'I3') return { __status: 502, ok: false, error: 'All free models failed: groq rate limit, gemini quota, openrouter timeout' };
+    if (mode === 'drafts-down' && task === 'drafts') return { __status: 502, ok: false, error: 'All free models failed: groq rate limit, gemini quota, openrouter timeout' };
+    return answer(task, payload);
+  };
+  shooting = !!fixture;
   const p4 = await newPage(flaky);
   await p4.goto(base, { waitUntil: 'networkidle0' });
   await p4.evaluate(() => localStorage.clear());
@@ -291,26 +315,58 @@ try {
   await click(p4, '[data-action="load-sample"]');
   await p4.waitForFunction(() => document.querySelectorAll('[data-action="remove-iv"]').length === 8);
   await click(p4, '[data-action="run"]');
-  await p4.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText), { timeout: 30000 });
-  const failText = await text(p4);
-  assert.match(failText, /AI failed, so these are keyword results/);
-  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /Keyword rules \(AI failed\)/);
+  await p4.waitForFunction(() => /The run stopped/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  let failText = await text(p4);
+  assert.match(failText, /couldn't read any interview/);
+  assert.match(failText, /Groq, Gemini and OpenRouter were all tried/);
+  assert.doesNotMatch(failText, /keyword|rules engine/i);
+  assert.ok(!calls.includes('group'), 'nothing is grouped after a failed read');
   await shot(p4, '12-ai-failed');
-  await p4.reload({ waitUntil: 'networkidle0' });
-  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /Keyword rules \(AI failed\)/);
-  log('when every model call fails, the page says so plainly, also after a reload');
-  aiDown = false;
-  await click(p4, '[data-action="retry-ai"]');
-  await p4.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText) && !/AI failed/.test(document.querySelector('#main').innerText), { timeout: 30000 });
-  assert.match(await p4.$eval('#engine-pill', (el) => el.innerText), /stand-in model/);
-  log('"Try the AI again" re-ran the interviews with the model');
+  log('when every model fails, the run stops with a clear error and Try again');
+
+  mode = 'I3-down';
+  calls.length = 0;
+  await click(p4, '[data-action="retry-run"]');
+  await p4.waitForFunction(() => /The run stopped/.test(document.querySelector('#main').innerText) && /Failed: I3/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  failText = await text(p4);
+  assert.match(failText, /couldn't read 1 interview/);
+  assert.match(failText, /7 interviews that worked are kept/);
+  mode = 'ok';
+  calls.length = 0;
+  await click(p4, '[data-action="retry-run"]');
+  await p4.waitForFunction(() => /Analysis finished/.test(document.querySelector('#main').innerText), { timeout: 30000 });
+  assert.deepEqual(calls, ['I3', 'group'], 'Try again only repeats the interview that failed');
+  log('Try again read only the failed interview, then finished');
+
+  // Drafts: a failed call shows an error and a retry, never template text.
+  await click(p4, '#main [data-goto="review"]');
+  await p4.waitForSelector('[data-action="accept-rest"]');
+  await click(p4, '[data-action="accept-rest"]');
+  await click(p4, '[data-action="to-challenge"]');
+  await p4.waitForSelector('[data-action="to-decide"]');
+  if (await p4.$('[data-action="respond-rest"]')) await click(p4, '[data-action="respond-rest"]');
+  for (;;) {
+    const open = await p4.$$eval('[data-action="respond"][data-kind="noted"]:not(.on)', (bs) => bs.map((b) => b.dataset.id));
+    if (!(await p4.$eval('[data-action="to-decide"]', (b) => b.disabled)) || !open.length) break;
+    await click(p4, `[data-action="respond"][data-kind="noted"][data-id="${open[0]}"]`);
+  }
+  await click(p4, '[data-action="to-decide"]');
+  await p4.waitForSelector('[data-action="draft"]');
+  mode = 'drafts-down';
+  await click(p4, '[data-action="draft"]');
+  await p4.waitForFunction(() => /couldn't write the follow-ups/.test(document.querySelector('#main').innerText), { timeout: 20000 });
+  assert.equal(await p4.$('#email-body'), null, 'no template email when the model fails');
+  mode = 'ok';
+  await click(p4, '[data-action="draft"]');
+  await p4.waitForSelector('#email-body', { timeout: 20000 });
+  log('a failed draft call shows an error; Try again drafted with the model');
   await p4.close();
   // The browser logs each failed request; those 502s were the point of this test.
-  for (let i = errors.length - 1; i >= 0; i -= 1) if (/status of 502/.test(errors[i])) errors.splice(i, 1);
+  for (let i = errors.length - 1; i >= 0; i -= 1) if (/status of 50[23]/.test(errors[i])) errors.splice(i, 1);
 
   // ---------- 4. Phone width ----------
   shooting = true;
-  const p3 = await newPage(null);
+  const p3 = await newPage(answer);
   await p3.setViewport({ width: 390, height: 844, isMobile: true });
   await p3.goto(base, { waitUntil: 'networkidle0' });
   const overflow = await p3.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

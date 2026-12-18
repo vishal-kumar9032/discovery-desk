@@ -26,7 +26,7 @@ const STANCE_NAME = { supports: 'Supports', contradicts: 'Argues against', mixed
 const $ = (sel, el = document) => el.querySelector(sel);
 const main = $('#main');
 
-let server = { mode: 'offline', ai: null, limits: LIMITS };
+let server = { mode: 'loading', ai: null, limits: LIMITS };
 let running = false;
 
 function freshState() {
@@ -40,7 +40,6 @@ function freshState() {
     hypothesis: '',
     segment: '',
     interviews: [],
-    engine: 'auto', // auto | offline
     findings: [],
     themes: [],
     dropped: [],
@@ -173,15 +172,9 @@ function toast(msg, ms = 2600) {
   toast.timer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-function effectiveMode() {
-  if (state.engine === 'offline') return 'offline';
-  return server.mode === 'ai' ? 'ai' : 'offline';
-}
-
 function engineLabel() {
-  const mode = effectiveMode();
-  if (mode === 'offline') return 'Offline rules (no AI)';
-  if (!server.ai) return 'AI';
+  if (server.mode === 'loading') return 'Checking the AI models…';
+  if (server.mode !== 'ai' || !server.ai) return 'AI models not set up';
   const chain = server.ai.chain || [server.ai];
   return chain.length > 1 ? `${chain.map((c) => c.label || c.provider).join(' → ')}` : `${server.ai.label || server.ai.provider} · ${shortModel(server.ai.model)}`;
 }
@@ -191,38 +184,32 @@ const PROVIDER_LABEL = { groq: 'Groq', gemini: 'Gemini', openrouter: 'OpenRouter
 /** Which free providers this server has, in the order it tries them. */
 function chainText() {
   const chain = server.ai?.chain || (server.ai ? [server.ai] : []);
-  if (chain.length < 2) return `${h(chain[0]?.label || chain[0]?.provider || '')} ${h(shortModel(chain[0]?.model))}, free tier. If it fails, the offline rules take over and the page says so.`;
+  if (chain.length < 2) return `${h(chain[0]?.label || chain[0]?.provider || '')} ${h(shortModel(chain[0]?.model))}, free tier.`;
   return `Tries ${chain.map((c) => `<b>${h(c.label || c.provider)}</b> (${h(shortModel(c.model))})`).join(', then ')}. When one hits its free limit, the next one answers.`;
 }
 
 /** "openai/gpt-oss-120b" reads as "gpt-oss-120b" in tight spots. */
 function shortModel(m) { return String(m || '').replace(/^[a-z-]+\//, ''); }
 
-/** What actually read the interviews in the last run, which may differ from the setting. */
+/** Which models read the interviews in the last run. */
 function runInfo(log = state.runLog) {
   if (!log) return null;
-  if (log.mode !== 'ai') return { kind: 'offline', label: 'Offline rules (no AI)' };
-  const ex = (log.calls || []).filter((c) => c.step === 'extract');
-  const failed = ex.filter((c) => !c.ok);
+  // Runs saved before the keyword engine was removed.
+  if (log.mode && log.mode !== 'ai') return { kind: 'legacy', label: 'Older keyword run' };
+  if ((log.calls || []).some((c) => c.step === 'extract' && !c.ok)) return { kind: 'legacy', label: 'Older run, partly keyword rules' };
   const okCalls = (log.calls || []).filter((c) => c.ok && c.model);
   const who = [...new Set(okCalls.map((c) => PROVIDER_LABEL[c.provider] || c.provider).filter(Boolean))];
   const model = who.length > 1
     ? who.join(' + ')
     : `${who[0] ? `${who[0]} · ` : ''}${shortModel(okCalls[0]?.model || log.model || 'AI')}`;
-  const reason = failed[0]?.error || (log.calls || []).find((c) => !c.ok)?.error || '';
-  if (ex.length && failed.length === ex.length) return { kind: 'failed', label: 'Keyword rules (AI failed)', reason, failed };
-  if (failed.length) return { kind: 'partial', label: `${model}, ${failed.length} of ${ex.length} by rules`, model, reason, failed };
   return { kind: 'ai', label: model, model };
 }
 
-function aiFailureNote(withButton = true) {
+/** Shown on runs saved before every run went through the AI models. */
+function legacyNote() {
   const r = runInfo();
-  if (!r || (r.kind !== 'failed' && r.kind !== 'partial')) return '';
-  const btn = withButton ? ` <button class="btn sm" data-action="retry-ai" type="button">Try the AI again</button>` : '';
-  if (r.kind === 'failed') {
-    return `<div class="note bad ai-failed"><span><b>AI failed, so these are keyword results.</b> The model didn't answer for any interview${r.reason ? ` (${h(r.reason)})` : ''}, so the rougher keyword rules read them instead.</span>${btn}</div>`;
-  }
-  return `<div class="note warn ai-failed"><span><b>The AI failed for ${r.failed.map((c) => h(c.interviewId)).join(', ')}.</b> Keyword rules read ${r.failed.length === 1 ? 'that interview' : 'those interviews'} instead${r.reason ? ` (${h(r.reason)})` : ''}.</span>${btn}</div>`;
+  if (!r || r.kind !== 'legacy') return '';
+  return `<div class="note warn ai-failed"><span><b>This run was read by the old keyword rules, not the AI models.</b> Run it again to have the AI read every interview.</span> <button class="btn sm" data-action="retry-ai" type="button">Run with the AI</button></div>`;
 }
 
 async function ai(task, payload) {
@@ -247,11 +234,11 @@ function renderHeader() {
   }).join('');
   const pill = $('#engine-pill');
   const r = state.step !== 'setup' && !running ? runInfo() : null;
-  const kind = r ? r.kind : effectiveMode();
-  pill.className = `pill ${kind === 'partial' ? 'warn' : kind}`;
+  const kind = r ? (r.kind === 'legacy' ? 'warn' : r.kind) : server.mode === 'ai' ? 'ai' : server.mode === 'loading' ? '' : 'failed';
+  pill.className = `pill ${kind}`;
   const text = r ? r.label : engineLabel();
   pill.innerHTML = `<span class="dot"></span><span class="pill-text">${h(text)}</span>`;
-  pill.title = `${r ? 'What read the interviews in this run' : 'Which engine will read your interviews'}: ${text}`;
+  pill.title = `${r ? 'Which AI models read the interviews in this run' : 'Which AI models will read your interviews'}: ${text}`;
 }
 
 /* ---------- Step 1: setup ---------- */
@@ -260,7 +247,7 @@ function renderSetup() {
   const ivs = state.interviews;
   const canRun = state.hypothesis.trim().length >= 10 && ivs.length > 0;
   const aiAvail = server.mode === 'ai';
-  const sel = state.engine === 'auto' && !aiAvail ? 'offline' : state.engine;
+  const aiDown = server.mode !== 'ai' && server.mode !== 'loading';
   const calls = ivs.length ? ivs.length + 2 : 0;
   return `
   <section class="hero">
@@ -312,32 +299,24 @@ function renderSetup() {
 
     <div class="stack">
       <div class="card">
-        <div class="card-head"><h2>3. How to read them</h2></div>
-        <label class="engine-opt ${sel === 'auto' ? 'sel' : ''} ${aiAvail ? '' : 'disabled'}">
-          <input type="radio" name="engine" value="auto" ${sel === 'auto' ? 'checked' : ''} ${aiAvail ? '' : 'disabled'} />
-          <span><b>Free AI models</b>
-          <small>${aiAvail ? chainText() : 'No model key is set on this server yet, so the offline rules will read your interviews.'}</small></span>
-        </label>
-        <label class="engine-opt ${sel === 'offline' ? 'sel' : ''}">
-          <input type="radio" name="engine" value="offline" ${sel === 'offline' ? 'checked' : ''} />
-          <span><b>Offline rules</b>
-          <small>Keyword rules that run in your browser. Rougher than a model, but instant and private.</small></span>
-        </label>
+        <div class="card-head"><h2>3. Who reads them</h2></div>
+        <div class="engine-box ${aiDown ? 'down' : ''}">
+          <b>${aiDown ? "The AI models aren't set up on this server" : 'Free AI models'}</b>
+          <small>${aiAvail ? chainText() : aiDown ? 'Add a free Groq, Gemini or OpenRouter key to the server to run an analysis. The README says how.' : 'Checking which models are available…'}</small>
+        </div>
         <div class="note" style="margin-top:12px">
-          <span>${effectiveMode() === 'ai'
-            ? `${calls} model calls for ${ivs.length ? plural(ivs.length, 'interview') : 'your interviews'}: one per interview, one to group, one to draft follow-ups. Quote checks, counting and the verdict are plain code.`
-            : 'No model calls. Everything runs in this browser.'}</span>
+          <span>${calls} model calls for ${ivs.length ? plural(ivs.length, 'interview') : 'your interviews'}: one per interview, one to group, one to draft follow-ups. Quote checks, counting and the verdict are plain code, so you can see why each number is what it is.</span>
         </div>
       </div>
       <div class="card">
         <div class="row between">
           <div>
             <b>Run</b>
-            <div class="muted" style="font-size:.88rem">${canRun ? `${ivs.length} interview${ivs.length > 1 ? 's' : ''} · ${h(engineLabel())}` : 'Add a hypothesis and at least one interview.'}</div>
+            <div class="muted" style="font-size:.88rem">${!canRun ? 'Add a hypothesis and at least one interview.' : aiDown ? "Can't run until the AI models are set up." : `${plural(ivs.length, 'interview')} · ${h(engineLabel())}`}</div>
           </div>
-          <button class="btn primary lg" data-action="run" type="button" ${canRun ? '' : 'disabled'}>Analyze interviews</button>
+          <button class="btn primary lg" data-action="run" type="button" ${canRun && aiAvail ? '' : 'disabled'}>Analyze interviews</button>
         </div>
-        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Nothing is sent to anyone. Interviews go only to the free AI models listed above, if you picked them, and your work is saved in this browser.</p>
+        <p class="faint" style="font-size:.8rem;margin:12px 0 0">Your interviews go only to the free AI models listed above, and your work is saved in this browser. Nothing else is sent anywhere.</p>
       </div>
     </div>
   </div>`;
@@ -397,32 +376,33 @@ const RUN_STEPS = [
 function renderRun() {
   const ev = state.events || {};
   const done = !running && state.runLog;
+  const err = !running && !done ? runError : null;
   return `
   <section class="hero">
-    <h1>${done ? 'Analysis finished' : 'Reading your interviews…'}</h1>
+    <h1>${done ? 'Analysis finished' : err ? 'The run stopped' : 'Reading your interviews…'}</h1>
     <p>${h(done && runInfo() ? runInfo().label : engineLabel())}. Any quote that isn't found word for word in its interview is dropped before you see it.</p>
   </section>
-  ${done ? aiFailureNote() : ''}
+  ${done ? legacyNote() : ''}
   <div class="grid-2">
     <div class="card">
       <ol class="timeline">
         ${RUN_STEPS.map((s) => {
           const e = ev[s.id] || {};
-          const st = e.status === 'done' ? 'done' : e.status === 'running' ? 'running' : '';
+          const st = e.status === 'done' ? 'done' : e.status === 'running' && !err ? 'running' : e.status === 'failed' ? 'failed' : '';
           let detail = h(e.detail || '');
           if (s.id === 'extract') {
             const chips = state.interviews.map((iv) => {
               const x = (e.per || {})[iv.id] || {};
-              const cls = x.status === 'fallback' ? 'fallback' : x.status || '';
-              const txt = x.status === 'done' || x.status === 'fallback' ? `${iv.id} · ${x.count} ${x.source === 'rules' && effectiveMode() === 'ai' ? '(rules)' : ''}` : iv.id;
+              const cls = x.status || '';
+              const txt = x.status === 'done' ? `${iv.id} · ${x.count}` : x.status === 'fallback' ? `${iv.id} · ${x.count} (rules)` : x.status === 'failed' ? `${iv.id} · failed` : iv.id;
               return `<span class="iv-chip ${cls}" title="${h(iv.label)}">${h(txt)}</span>`;
             }).join('');
             detail = `<div class="iv-chips">${chips}</div>`;
           }
           if (s.id === 'ground' && e.status === 'done') detail = `${e.exact} exact · ${e.repaired} matched to the source sentence · <b>${e.dropped} dropped</b> as not found`;
-          if (s.id === 'group' && e.status === 'done') detail = `${plural(e.themes, 'theme')}, grouped by ${e.by === 'ai' ? 'the model, then checked by code' : 'keyword rules'}`;
+          if (s.id === 'group' && e.status === 'done') detail = `${plural(e.themes, 'theme')}, ${e.by === 'ai' ? 'grouped by the model, then checked by code' : 'nothing to group'}`;
           if (s.id === 'handoff' && e.status === 'done') detail = 'Nothing counts until you accept it.';
-          return `<li class="tl-item ${st}"><span class="tl-icon">${st === 'done' ? '✓' : st === 'running' ? '' : '·'}</span>
+          return `<li class="tl-item ${st}"><span class="tl-icon">${st === 'done' ? '✓' : st === 'failed' ? '✕' : st === 'running' ? '' : '·'}</span>
             <div><div class="tl-title">${h(s.title)}</div><div class="tl-detail">${detail}</div></div></li>`;
         }).join('')}
       </ol>
@@ -436,20 +416,48 @@ function renderRun() {
           <div class="stat"><b>${state.dropped.length}</b><span>${state.dropped.length === 1 ? 'quote' : 'quotes'} dropped</span></div>
           <div class="stat"><b>${fmtMs(state.runLog.ms)}</b><span>run time</span></div>
         </div>
-        ${state.runLog.notes.length && !['failed', 'partial'].includes(runInfo()?.kind) ? `<div class="note warn" style="margin-top:12px"><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
+        ${state.runLog.notes.length && runInfo()?.kind !== 'legacy' ? `<div class="note warn" style="margin-top:12px"><span>${state.runLog.notes.length} note${state.runLog.notes.length > 1 ? 's' : ''} from the run, for example: ${h(state.runLog.notes[0])} <button class="linkish" data-action="open-log" type="button">See run log</button></span></div>` : ''}
         <div class="row end" style="margin-top:16px">
           <button class="btn primary lg" data-goto="review" type="button">Review ${plural(state.themes.length, 'finding')}</button>
         </div>
       </div>` : `
-      <div class="card"><div class="note"><span>${effectiveMode() === 'ai' ? 'Free-tier models can be slow when busy. If a call fails, that interview is read by the rules engine instead, and the run log says so.' : 'Running in your browser.'}</span></div></div>`}
+      ${err ? runErrorCard(err) : '<div class="card"><div class="note"><span>Free-tier models can be slow when busy. If one is at its limit, the next one in the list answers.</span></div></div>'}`}
     </div>
   </div>`;
 }
 
-async function startRun() {
+function runErrorCard(err) {
+  const list = err.step === 'extract' ? err.failed || [] : [];
+  const reason = err.failed?.[0]?.error || '';
+  const kept = err.step === 'extract' ? state.interviews.length - (err.failed || []).length : 0;
+  return `
+      <div class="card run-error" role="alert">
+        <h2 style="margin:0 0 6px">${h(err.message)}</h2>
+        <p class="muted" style="margin:0 0 10px">Groq, Gemini and OpenRouter were all tried${reason ? `. The last answer was: ${h(reason)}` : ''}. Free models sometimes hit their limits for a few minutes.</p>
+        ${list.length ? `<p style="margin:0 0 10px;font-size:.9rem">Failed: ${list.map((f) => `<b>${h(f.id)}</b>`).join(', ')}.${kept ? ` The ${plural(kept, 'interview')} that worked ${kept === 1 ? 'is' : 'are'} kept, so trying again only repeats what failed.` : ''}</p>` : ''}
+        <div class="row">
+          <button class="btn primary" data-action="retry-run" type="button">Try again</button>
+          <button class="btn" data-goto="setup" type="button">Back to interviews</button>
+        </div>
+      </div>`;
+}
+
+/** Results kept from the last try, so Try again only repeats the failed calls. */
+let runCache = null;
+let runError = null;
+let draftError = null;
+
+function inputsKey() {
+  return JSON.stringify([state.hypothesis.trim(), state.segment.trim(), state.interviews.map((i) => [i.id, i.label, i.text])]);
+}
+
+async function startRun({ retry = false } = {}) {
   if (running) return;
+  if (server.mode !== 'ai') { toast("The AI models aren't set up on this server, so nothing can run yet."); return; }
   running = true;
-  const mode = effectiveMode();
+  runError = null;
+  const key = inputsKey();
+  if (!retry || !runCache || runCache.key !== key) runCache = { key, data: {} };
   set({ step: 'run', maxStep: 1, events: {}, findings: [], themes: [], dropped: [], runLog: null, responses: {}, drafts: null, timing: {}, filter: 'all' });
   const events = {};
   const onEvent = (e) => {
@@ -467,23 +475,24 @@ async function startRun() {
       hypothesis: state.hypothesis.trim(),
       segment: state.segment.trim(),
       interviews: state.interviews,
-      mode,
       ai,
       onEvent,
+      cache: runCache.data,
     });
     running = false;
+    runCache = null;
     set({
       findings: r.findings,
       themes: r.themes,
       dropped: r.dropped,
       events: { ...events },
-      runLog: { ...r.log, engineLabel: engineLabel(), mode, model: server.ai?.model, at: new Date().toISOString() },
+      runLog: { ...r.log, engineLabel: engineLabel(), mode: 'ai', model: server.ai?.model, at: new Date().toISOString() },
       timing: { runMs: r.log.ms },
     });
   } catch (err) {
     running = false;
-    set({ step: 'setup', maxStep: 0 });
-    toast(`The run failed: ${err.message}`);
+    runError = { message: err.message || 'The run failed.', step: err.step, failed: err.failed || [] };
+    set({ events: { ...events } });
   }
 }
 
@@ -553,7 +562,7 @@ function renderReview() {
     <div><strong>Your call: which findings count</strong>
     <span class="muted">Accept, edit, merge or reject each one. Only accepted findings feed the verdict. Click a quote to read it in the interview.</span></div>
   </div>
-  ${aiFailureNote()}
+  ${legacyNote()}
   <div class="row between" style="margin-bottom:6px">
     <div class="tabs" role="tablist">
       <button class="tab ${state.filter === 'all' ? 'on' : ''}" data-filter="all" type="button">All ${total}</button>
@@ -613,7 +622,7 @@ function renderChallenge() {
     </div>
     <div class="stack">
       <div class="card">
-        <div class="card-head"><h2>Blind spots</h2><span class="faint" style="font-size:.8rem">found by rules</span></div>
+        <div class="card-head"><h2>Blind spots</h2><span class="faint" style="font-size:.8rem">checked by plain code</span></div>
         ${spots.length ? spots.map((s) => `<div class="spot"><span><b>${h(s.text)}</b>${s.detail ? `<br/><span class="muted">${h(s.detail)}</span>` : ''}</span></div>`).join('') : '<p class="muted">No obvious gaps.</p>'}
       </div>
       <div class="card">
@@ -650,7 +659,7 @@ function renderDecide() {
         <h2>${h(v.headline)}</h2>
         ${v.why ? `<p class="why">${h(v.why)}${v.change ? ` ${h(v.change)}` : ''}</p>` : ''}
         <ul class="rules">${v.rules.map((r, i) => `<li><span>${ruleOk[i] ? '✓' : '✕'}</span><span>${h(r)}</span></li>`).join('')}</ul>
-        <p class="faint" style="font-size:.8rem;margin:10px 0 0">Counted by interview, not by quote, so one talkative person can't outweigh three quiet ones. Plain rules, no model.</p>
+        <p class="faint" style="font-size:.8rem;margin:10px 0 0">Counted by interview, not by quote, so one talkative person can't outweigh three quiet ones. Counted by plain code, not the model.</p>
       </div>
       <div class="card">
         <div class="card-head"><h2>Accepted evidence</h2><button class="btn sm" data-goto="review" type="button">Change</button></div>
@@ -699,7 +708,8 @@ function renderDecide() {
         ` : `
           <div class="card-head"><h2>Next interviews</h2></div>
           <p class="muted">Draft follow-up questions aimed at your gaps and the counter-evidence, plus a short email asking for a second call.</p>
-          <button class="btn primary" data-action="draft" type="button">${effectiveMode() === 'ai' ? 'Draft with the model' : 'Draft from templates'}</button>`}
+          ${draftError ? `<div class="note bad" role="alert" style="margin-bottom:12px"><span><b>${h(draftError.message)}</b> Groq, Gemini and OpenRouter were all tried${draftError.reason ? ` (${h(draftError.reason)})` : ''}. Free models sometimes hit their limits for a few minutes.</span></div>` : ''}
+          <button class="btn primary" data-action="draft" type="button">${draftError ? 'Try again' : 'Draft with the AI'}</button>`}
       </div>
     </div>
   </div>`;
@@ -715,13 +725,13 @@ function renderLog() {
   const tout = calls.reduce((a, c) => a + (c.out || 0), 0);
   return `
     <p><b>Engine:</b> ${h(runInfo(l)?.label || l.engineLabel)}<br/><b>Run at:</b> ${h(new Date(l.at).toLocaleString())}<br/>
-    <b>Agent time:</b> ${fmtMs(l.ms)} · <b>Grouping:</b> ${l.groupedBy === 'ai' ? 'model, checked by code' : 'rules'}</p>
+    <b>Agent time:</b> ${fmtMs(l.ms)} · <b>Grouping:</b> ${l.groupedBy === 'ai' ? 'model, checked by code' : l.groupedBy === 'rules' ? 'keyword rules (older run)' : 'one finding, nothing to group'}</p>
     ${calls.length ? `
     <h3>Model calls (${calls.length})</h3>
     <table><thead><tr><th>Step</th><th>Answered by</th><th class="num">Tokens in</th><th class="num">Out</th><th class="num">Time</th></tr></thead><tbody>
     ${calls.map((c) => `<tr><td>${h(c.step)}${c.interviewId ? ` ${h(c.interviewId)}` : ''}${c.ok ? '' : ' <span class="chip contradicts">failed</span>'}</td><td>${c.ok ? h(`${PROVIDER_LABEL[c.provider] || c.provider || ''} · ${shortModel(c.model)}`) : '-'}${c.skipped?.length ? `<br/><small class="faint">after ${h(c.skipped.map((x) => PROVIDER_LABEL[x.provider] || x.provider).join(', '))} failed</small>` : ''}</td><td class="num">${c.in || 0}</td><td class="num">${c.out || 0}</td><td class="num">${fmtMs(c.ms)}</td></tr>`).join('')}
     <tr><th>Total</th><th></th><th class="num">${tin.toLocaleString()}</th><th class="num">${tout.toLocaleString()}</th><th></th></tr>
-    </tbody></table>` : '<p class="muted">No model calls: this run used the offline rules engine.</p>'}
+    </tbody></table>` : '<p class="muted">No model calls: this older run used the keyword rules.</p>'}
     <h3 style="margin-top:16px">Quote check</h3>
     <p>${l.exact} exact, ${l.repaired} matched to the source sentence, ${state.dropped.length} dropped.</p>
     ${state.dropped.length ? `<table><thead><tr><th>Interview</th><th>Proposed quote</th><th>Why dropped</th></tr></thead><tbody>
@@ -856,7 +866,7 @@ document.addEventListener('click', async (e) => {
     {
       const hadWork = Boolean(state.hypothesis.trim() || state.interviews.length);
       const base = hadWork ? freshState() : { ...freshState(), id: state.id };
-      switchTo({ ...base, name: 'Sample: invoice chasing', hypothesis: sample.hypothesis, segment: sample.segment, interviews: sample.interviews.map((i) => ({ ...i })), engine: state.engine });
+      switchTo({ ...base, name: 'Sample: invoice chasing', hypothesis: sample.hypothesis, segment: sample.segment, interviews: sample.interviews.map((i) => ({ ...i })) });
       toast(hadWork ? 'Loaded the sample as a new analysis. Your previous one is under Analyses.' : 'Loaded 8 sample interviews (fictional, written for this demo).', 4000);
     }
       break;
@@ -872,6 +882,7 @@ document.addEventListener('click', async (e) => {
     case 'clear-iv': if (confirm('Remove all interviews?')) set({ interviews: [] }); break;
     case 'view-iv': showSource(id, null); break;
     case 'run': await startRun(); break;
+    case 'retry-run': await startRun({ retry: true }); break;
     case 'retry-ai': {
       const decided = state.themes.some((t) => t.status !== 'pending') || Object.keys(state.responses || {}).length;
       if (decided && !confirm('Run the AI again? Your decisions on these findings will be cleared.')) break;
@@ -941,9 +952,18 @@ document.addEventListener('click', async (e) => {
     case 'regen': {
       el.disabled = true;
       el.textContent = 'Drafting…';
-      const d = await generateDrafts(state, { mode: effectiveMode(), ai });
-      if (d.call && !d.call.ok) toast('The model was unavailable, so these come from templates.');
-      set({ drafts: { ...d, questions: d.questions.map((q) => ({ ...q, keep: true })) } });
+      try {
+        const d = await generateDrafts(state, { ai });
+        draftError = null;
+        set({ drafts: { ...d, questions: d.questions.map((q) => ({ ...q, keep: true })) } });
+      } catch (err) {
+        draftError = { message: err.message || "The AI models couldn't write the follow-ups.", reason: err.failed?.[0]?.error || '' };
+        if (a === 'regen' && state.drafts) {
+          toast(`${draftError.message} Your current drafts are unchanged. Try again in a minute.`, 5000);
+          draftError = null;
+        }
+        render();
+      }
       break;
     }
     case 'copy-questions': copy(state.drafts.questions.filter((q) => q.keep !== false).map((q, i) => `${i + 1}. ${q.question}`).join('\n'), 'Questions'); break;
@@ -956,7 +976,7 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'lib-new':
-      if (switchTo({ ...freshState(), engine: state.engine })) toast('New analysis started. Your others are under Analyses.');
+      if (switchTo(freshState())) toast('New analysis started. Your others are under Analyses.');
       break;
     case 'lib-open': {
       const s = readAnalysis(id);
@@ -979,7 +999,7 @@ document.addEventListener('click', async (e) => {
       localStorage.setItem(INDEX_KEY, JSON.stringify(idx));
       if (id === state.id) {
         const next = idx.items.sort((a, b) => b.updatedAt - a.updatedAt)[0];
-        state = (next && readAnalysis(next.id)) || { ...freshState(), engine: state.engine };
+        state = (next && readAnalysis(next.id)) || freshState();
         save();
         render();
       }
@@ -995,10 +1015,6 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.name === 'engine') {
-    set({ engine: t.value });
-    return;
-  }
   if (t.dataset.action === 'merge' && t.value) {
     const from = state.themes.find((x) => x.id === t.dataset.id);
     const into = state.themes.find((x) => x.id === t.value);
@@ -1083,6 +1099,6 @@ $('#open-log').addEventListener('click', openLog);
 $('#open-library').addEventListener('click', openLibrary);
 
 render();
-fetch('api/status').then((r) => r.json()).then((s) => { server = s; render(); }).catch(() => { /* static hosting: offline only */ });
+fetch('api/status').then((r) => r.json()).then((s) => { server = s; render(); }).catch(() => { server = { mode: 'none', ai: null, limits: LIMITS }; render(); });
 // Keep the "your review so far" timer fresh on the decision screen.
 setInterval(() => { if (state.step === 'decide' && !state.timing?.reviewMs && !document.activeElement?.matches('input,textarea')) render(); }, 15000);

@@ -259,43 +259,6 @@ export function contradictionGroups(state) {
   }));
 }
 
-/** Template follow-ups for offline mode, built from the gaps above. */
-export function offlineDrafts(state) {
-  const v = verdict(state);
-  const spots = blindSpots(state);
-  const qs = [];
-  for (const s of spots) {
-    if (s.kind === 'missing-price') qs.push({ question: 'If this were solved for you, what would you expect to pay each month, and what would make it worth that?', why: s.text });
-    if (s.kind === 'price-below') qs.push({ question: 'You mentioned a lower price. What would the tool need to do for you to pay more than that?', why: s.text });
-    if (s.kind === 'already-solved') qs.push({ question: 'How did you set up the way you avoid this problem today, and what would make you switch?', why: s.text });
-    if (s.kind === 'no-support') qs.push({ question: 'Tell me about the last time this happened. What did it cost you in time or money?', why: s.text });
-  }
-  const topPain = state.themes.find((t) => t.status === 'accepted' && t.type === 'pain');
-  if (topPain) {
-    const f = state.findings.find((x) => x.id === topPain.findingIds[0]);
-    const said = f ? f.quote.replace(/[.!?…]+$/, '') : topPain.title.replace(/[.!?…]+$/, '');
-    const short = said.length > 110 ? `${said.slice(0, 110).replace(/\s+\S*$/, '')}…` : said;
-    qs.push({ question: `Someone told me: "${short}". When did that last happen to you, and what did you do?`, why: 'Checks the top accepted pain with a story, not an opinion.' });
-  }
-  qs.push({ question: 'Would you try an early version for two weeks if I set it up for you?', why: 'Turns stated interest into a commitment you can observe.' });
-
-  const subject = 'Quick follow-up on our chat';
-  const body = [
-    'Hi {first name},',
-    '',
-    'Thanks again for talking with me. What you shared helped a lot.',
-    '',
-    "A few people told me similar things, and I'd like to check two details with you:",
-    '',
-    ...qs.slice(0, 2).map((q, i) => `${i + 1}. ${q.question}`),
-    '',
-    'Would you have 15 minutes this week or next?',
-    '',
-    '{your name}',
-  ].join('\n');
-  return { questions: qs.slice(0, 6), email: { subject, body }, verdictLevel: v.level };
-}
-
 /** Markdown evidence report the founder can keep or share. */
 export function reportMarkdown(state) {
   const v = verdict(state);

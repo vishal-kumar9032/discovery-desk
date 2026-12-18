@@ -84,7 +84,7 @@ export function parseTurns(text) {
 /** Sentences spoken by the interviewee, with their offsets in the original text.
  *  Very short sentences ("Hardly any.", "For ₹499 a month?") are joined to the next
  *  one in the same turn so they keep their meaning. Each sentence also carries the
- *  interviewer's question it answers, which helps the rules engine. */
+ *  interviewer's question it answers. */
 export function intervieweeSentences(text) {
   const out = [];
   let lastQuestion = '';

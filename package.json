@@ -10,7 +10,6 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.mjs",
-    "demo:offline": "node scripts/run-sample.mjs",
     "test:e2e": "node scripts/e2e-browser.mjs"
   },
   "license": "MIT"

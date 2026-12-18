@@ -10,7 +10,7 @@ const TYPES = ['pain', 'workaround', 'wtp'];
 const STANCES = ['supports', 'contradicts', 'mixed', 'neutral'];
 const STATUSES = ['pending', 'accepted', 'rejected'];
 const RESPONSES = ['noted', 'changes', 'dismiss'];
-const EVENT_STATUS = ['running', 'done', 'fallback', 'error'];
+const EVENT_STATUS = ['running', 'done', 'fallback', 'error', 'failed'];
 
 const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
 const str = (v, max = 2000) => (v == null ? '' : String(v)).slice(0, max);
@@ -111,7 +111,7 @@ export function sanitizeAnalysis(raw) {
       findingIds,
       interviewIds: [...new Set(findingIds.map((x) => findings.find((f) => f.id === x).interviewId))],
       stance: oneOf(t.stance, STANCES, 'neutral'),
-      method: oneOf(t.method, ['ai', 'rules', 'manual'], 'rules'),
+      method: oneOf(t.method, ['ai', 'rules', 'manual', 'founder', 'single'], 'rules'),
       status: oneOf(t.status, STATUSES, 'pending'),
     });
   }
@@ -141,7 +141,7 @@ export function sanitizeAnalysis(raw) {
       })),
       notes: arr(l.notes, 100).map((n) => str(n, 400)),
       ms: num(l.ms), exact: num(l.exact), repaired: num(l.repaired),
-      groupedBy: oneOf(l.groupedBy, ['ai', 'rules'], 'rules'),
+      groupedBy: oneOf(l.groupedBy, ['ai', 'rules', 'single', 'none'], 'rules'),
       engineLabel: str(l.engineLabel, 120), mode: oneOf(l.mode, ['ai', 'offline'], 'offline'),
       at: str(l.at, 40) || new Date().toISOString(),
     };
@@ -156,7 +156,7 @@ export function sanitizeAnalysis(raw) {
     }
     events[k] = {
       status: oneOf(e?.status, EVENT_STATUS, 'done'), detail: str(e?.detail, 200),
-      exact: num(e?.exact), repaired: num(e?.repaired), dropped: num(e?.dropped), themes: num(e?.themes), by: oneOf(e?.by, ['ai', 'rules'], 'rules'), per,
+      exact: num(e?.exact), repaired: num(e?.repaired), dropped: num(e?.dropped), themes: num(e?.themes), by: oneOf(e?.by, ['ai', 'rules', 'single', 'none'], 'rules'), per,
     };
   }
 
@@ -169,7 +169,6 @@ export function sanitizeAnalysis(raw) {
     hypothesis: str(s.hypothesis, LIMITS.maxHypothesisChars),
     segment: str(s.segment, 200),
     interviews,
-    engine: oneOf(s.engine, ['auto', 'offline'], 'auto'),
     findings,
     themes,
     dropped: arr(s.dropped, 200).map((d) => ({ interviewId: ivIds.has(d?.interviewId) ? d.interviewId : '', quote: str(d?.quote, 1000), summary: str(d?.summary, 300), reason: str(d?.reason, 200) })),

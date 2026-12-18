@@ -1,6 +1,6 @@
 # Demo video script (2 min 45 s target, 3 min maximum)
 
-Record the screen at 1080p with the browser zoomed to 110%. Load the app with an AI key set so the run log shows real calls; keep the offline mode for the last shot. Read the lines at a calm pace; each block shows its time.
+Record the screen at 1080p with the browser zoomed to 110%. Use the live demo, where the server's free AI models read the interviews. Read the lines at a calm pace; each block shows its time.
 
 ---
 
@@ -35,7 +35,7 @@ Point at the time-saved card.
 
 **2:35 to 2:50. Trust and cost**
 Open **Run log**.
-> "Every model call, its tokens and time are logged. Ten calls for eight interviews, all on a free tier. And with no key at all, it runs offline."
+> "Every model call, its tokens and time are logged. Ten calls for eight interviews, all on a free tier. If every free model fails, the run stops and says so, and Try again repeats only what failed."
 
 **2:50 to 3:00. Close**
 Show the downloaded report.

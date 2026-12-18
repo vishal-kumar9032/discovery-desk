@@ -4,14 +4,17 @@ import { exportAnalysis, importAnalysis, sanitizeAnalysis, displayName, summary 
 import { runPipeline } from '../public/engine/pipeline.js';
 import { reportMarkdown } from '../public/engine/analysis.js';
 import { sample } from '../public/samples/invoices.js';
+import { standInAi } from './stand-in-ai.mjs';
+
+const ai = async (task, payload) => standInAi(task, payload);
 
 async function finished() {
-  const r = await runPipeline({ ...sample, mode: 'offline' });
+  const r = await runPipeline({ ...sample, ai });
   const themes = r.themes.map((t, i) => ({ ...t, status: i === 1 ? 'rejected' : 'accepted' }));
   return {
-    id: 'a1', name: '', ...sample, ...r, themes, runLog: { ...r.log, engineLabel: 'Offline', mode: 'offline', at: '2026-12-16T10:00:00Z' },
+    id: 'a1', name: '', ...sample, ...r, themes, runLog: { ...r.log, engineLabel: 'Groq', mode: 'ai', at: '2026-12-16T10:00:00Z' },
     responses: { [r.findings.find((f) => f.stance === 'contradicts').id]: { kind: 'dismiss', reason: 'Not our segment' } },
-    drafts: { questions: [{ question: 'Q1?', why: 'w', keep: true }], email: { subject: 'Hi', body: 'Body' }, source: 'rules' },
+    drafts: { questions: [{ question: 'Q1?', why: 'w', keep: true }], email: { subject: 'Hi', body: 'Body' }, source: 'ai' },
     step: 'decide', maxStep: 4, timing: { runMs: 40, reviewMs: 60000, finishedAt: 1 }, baselineMin: 20, events: {},
   };
 }

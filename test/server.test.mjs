@@ -86,11 +86,11 @@ test('runAiTask rejects oversize input and unknown tasks before calling a model'
     runAiTask({ task: 'extract', payload: { hypothesis: 'h', interview: { id: 'I1', text: 'x'.repeat(20001) } } }, { env, fetchImpl: never, ip: 'b' }),
     /too long/,
   );
-  await assert.rejects(runAiTask({ task: 'extract', payload: {} }, { env: {}, ip: 'c' }), /No free model/);
+  await assert.rejects(runAiTask({ task: 'extract', payload: {} }, { env: {}, ip: 'c' }), /No AI model is set up/);
 });
 
-test('status reports offline mode with no keys', () => {
-  assert.equal(status({}).mode, 'offline');
+test('status reports no AI with no keys', () => {
+  assert.equal(status({}).mode, 'none');
   assert.equal(status({ GROQ_API_KEY: 'k' }).ai.plan, 'Groq free tier');
   const st = status({ GROQ_API_KEY: 'k', OPENROUTER_API_KEY: 'o' });
   assert.deepEqual(st.ai.chain.map((c) => c.label), ['Groq', 'OpenRouter']);

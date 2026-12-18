@@ -75,6 +75,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   createServer().listen(port, () => {
     const s = status();
     console.log(`Discovery Desk running at http://localhost:${port}`);
-    console.log(s.ai ? `AI mode: ${s.ai.model} (${s.ai.plan})` : 'No model key set: the app runs in offline (rules) mode. See README to add a free key.');
+    console.log(s.ai ? `AI mode: ${s.ai.model} (${s.ai.plan})` : 'No model key set: runs will stop with an error until you add a free key. See README.');
   });
 }

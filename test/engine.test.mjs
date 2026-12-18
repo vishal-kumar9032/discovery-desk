@@ -2,11 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { groundQuote } from '../public/engine/ground.js';
 import { parseTurns, intervieweeSentences } from '../public/engine/text.js';
-import { extractHeuristic } from '../public/engine/heuristic.js';
-import { applyGroups, clusterFindings } from '../public/engine/cluster.js';
+import { applyGroups } from '../public/engine/cluster.js';
 import { pricePoints, verdict, blindSpots, contradictions, reportMarkdown } from '../public/engine/analysis.js';
-import { runPipeline } from '../public/engine/pipeline.js';
+import { runPipeline, generateDrafts, RunError } from '../public/engine/pipeline.js';
 import { sample } from '../public/samples/invoices.js';
+import { standInAi } from './stand-in-ai.mjs';
+
+const ai = async (task, payload) => standInAi(task, payload);
 
 const T = `Interviewer: How do you get paid?
 Priya: I send a PDF invoice and then I wait. Honestly the waiting is the worst part.
@@ -51,15 +53,6 @@ test('pricePoints reads symbols, digits and words', () => {
   assert.deepEqual(pricePoints('cost like $15 a month').map((p) => [p.amount, p.currency]), [[15, 'USD']]);
 });
 
-test('rules engine finds willingness to pay, including prices below the target as counter-evidence', () => {
-  const kabir = sample.interviews.find((i) => i.id === 'I6');
-  const fs = extractHeuristic(kabir, sample.hypothesis);
-  const low = fs.find((f) => /three hundred/.test(f.quote));
-  assert.ok(low, 'finds the price Kabir named');
-  assert.equal(low.type, 'wtp');
-  assert.equal(low.stance, 'contradicts');
-});
-
 test('applyGroups never loses, duplicates or mixes findings', () => {
   const findings = [
     { id: 'F1', type: 'pain', stance: 'supports', summary: 'a', quote: 'a', interviewId: 'I1' },
@@ -79,42 +72,65 @@ test('applyGroups never loses, duplicates or mixes findings', () => {
   assert.ok(problems.some((p) => /left out/.test(p)));
 });
 
-test('offline pipeline on the sample grounds every quote and groups by type', async () => {
-  const r = await runPipeline({ ...sample, mode: 'offline' });
+test('pipeline on the sample grounds every quote and groups by type', async () => {
+  const r = await runPipeline({ ...sample, ai });
   assert.ok(r.findings.length > 15);
   assert.equal(r.dropped.length, 0);
   for (const f of r.findings) {
     const iv = sample.interviews.find((i) => i.id === f.interviewId);
     assert.equal(iv.text.slice(f.span[0], f.span[1]), f.quote);
+    assert.equal(f.source, 'ai');
   }
   const covered = r.themes.flatMap((t) => t.findingIds);
   assert.equal(covered.length, r.findings.length);
   assert.ok(r.themes.some((t) => t.interviewIds.length > 1), 'some themes span interviews');
+  assert.equal(r.log.calls.length, sample.interviews.length + 1);
 });
 
-test('AI pipeline drops invented quotes and falls back per interview when a call fails', async () => {
-  const ivs = sample.interviews.slice(0, 3);
-  const ai = async (task, p) => {
-    if (task === 'extract') {
-      if (p.interview.id === 'I2') throw new Error('rate limited');
-      return { result: [
-        { type: 'pain', quote: 'It eats about three hours every week', summary: 'Three hours a week chasing', stance: 'supports', strength: 3 },
-        { type: 'pain', quote: 'Chasing payments ruins my life', summary: 'Invented', stance: 'supports', strength: 3 },
-      ].filter(() => p.interview.id === 'I1'), usage: { in: 100, out: 20 }, provider: 'groq', model: 'm' };
-    }
-    if (task === 'group') return { result: [{ title: 'Hours lost', ids: p.findings.map((f) => f.id) }], usage: { in: 10, out: 5 }, provider: 'groq', model: 'm' };
-    throw new Error('unexpected');
-  };
-  const r = await runPipeline({ hypothesis: sample.hypothesis, interviews: ivs, mode: 'ai', ai });
+test('pipeline drops invented quotes', async () => {
+  const r = await runPipeline({ hypothesis: sample.hypothesis, interviews: sample.interviews.slice(0, 3), ai: async (t, p) => standInAi(t, p, { invent: true }) });
   assert.equal(r.dropped.length, 1);
-  assert.equal(r.dropped[0].summary, 'Invented');
-  assert.ok(r.findings.some((f) => f.interviewId === 'I2' && f.source === 'rules'));
-  assert.ok(r.log.notes.some((n) => /I2/.test(n)));
-  assert.equal(r.log.calls.filter((c) => c.ok).length, 3);
+  assert.equal(r.dropped[0].summary, 'Invented by the model');
+});
+
+test('a failed call stops the run, and a retry only repeats what failed', async () => {
+  const ivs = sample.interviews.slice(0, 3);
+  const seen = [];
+  let down = true;
+  const flaky = async (task, p) => {
+    seen.push(task === 'extract' ? p.interview.id : task);
+    if (down && task === 'extract' && p.interview.id === 'I2') throw new Error('rate limited');
+    return standInAi(task, p);
+  };
+  const cache = {};
+  await assert.rejects(runPipeline({ hypothesis: sample.hypothesis, interviews: ivs, ai: flaky, cache }), (err) => {
+    assert.ok(err instanceof RunError);
+    assert.equal(err.step, 'extract');
+    assert.deepEqual(err.failed.map((f) => f.id), ['I2']);
+    assert.match(err.failed[0].error, /rate limited/);
+    return true;
+  });
+  assert.ok(!seen.includes('group'), 'no grouping after a failed read');
+  down = false;
+  seen.length = 0;
+  const r = await runPipeline({ hypothesis: sample.hypothesis, interviews: ivs, ai: flaky, cache });
+  assert.deepEqual(seen, ['I2', 'group'], 'only the failed interview is read again');
+  assert.ok(r.findings.some((f) => f.interviewId === 'I1'));
+  assert.ok(r.findings.every((f) => f.source === 'ai'));
+});
+
+test('a failed grouping call stops the run instead of grouping by keywords', async () => {
+  const noGroup = async (task, p) => { if (task === 'group') throw new Error('quota'); return standInAi(task, p); };
+  await assert.rejects(runPipeline({ hypothesis: sample.hypothesis, interviews: sample.interviews.slice(0, 2), ai: noGroup }), (err) => err.step === 'group');
+});
+
+test('no AI on the server: runs and drafts refuse with a clear error', async () => {
+  await assert.rejects(runPipeline({ ...sample }), /not set up/);
+  await assert.rejects(generateDrafts({ themes: [], findings: [], interviews: [], hypothesis: 'x' }, {}), /not set up/);
 });
 
 test('verdict counts interviews, uses only accepted evidence, and respects dismissals', async () => {
-  const r = await runPipeline({ ...sample, mode: 'offline' });
+  const r = await runPipeline({ ...sample, ai });
   const none = { ...sample, ...r, themes: r.themes.map((t) => ({ ...t, status: 'rejected' })), responses: {} };
   assert.equal(verdict(none).level, 'insufficient');
   const all = { ...none, themes: r.themes.map((t) => ({ ...t, status: 'accepted' })) };
@@ -127,17 +143,6 @@ test('verdict counts interviews, uses only accepted evidence, and respects dismi
   assert.equal(v2.counts.against, 0);
   assert.ok(blindSpots(all).length > 0);
   assert.match(reportMarkdown({ ...all, responses }), /Dismissed/);
-});
-
-test('rules engine reads Hinglish pain and price statements', async () => {
-  const { extractHeuristic } = await import('../public/engine/heuristic.js');
-  const text = 'Interviewer: Sabse badi dikkat kya hai?\nRohit: Haan, bahut… client ke peeche bhaagna padta hai.\nInterviewer: Would you pay for this?\nRohit: Shayad 100 rupaye tak, bas.';
-  const fs = extractHeuristic({ id: 'H1', text }, 'Designers chase late invoices and would pay ₹499 a month');
-  const pain = fs.find((f) => f.type === 'pain');
-  assert.ok(pain && /peeche bhaagna/.test(pain.quote), 'the Hinglish pain is found');
-  assert.equal(pain.stance, 'supports');
-  const wtp = fs.find((f) => f.type === 'wtp');
-  assert.equal(wtp.stance, 'contradicts', '100 rupees is below the target price');
 });
 
 test('prices other tools charge are not counted as what the person would pay', async () => {
