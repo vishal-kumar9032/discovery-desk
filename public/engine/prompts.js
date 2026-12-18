@@ -63,6 +63,7 @@ export function groupPrompt({ hypothesis, findings }) {
 Group findings that describe the same underlying pattern so the founder can see how many people said it.
 Rules:
 - Only group findings of the same type (pain, workaround or wtp).
+- Group by the underlying point, not the wording: findings a founder would count as the same thing (for example "spends 3 hours a week chasing" and "loses evenings following up") belong together. Aim for broad groups, usually 2 to 6 per type, and leave a finding alone only when it really matches nothing else.
 - Every finding id must appear in exactly one group. A finding that matches nothing gets its own group.
 - Keep "for" and "against" evidence apart: a finding that argues against the hypothesis should not share a group with one that supports it, unless they describe the same fact.
 - Give each group a title of at most 8 words that states the pattern, e.g. "Writing reminders takes hours every week".
