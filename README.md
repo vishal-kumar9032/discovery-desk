@@ -48,6 +48,8 @@ npm run test:e2e
 
 Screenshots from the replayed live run are in [`docs/screenshots`](docs/screenshots).
 
+The 2:46 demo video replays the same real answers, narrated with the Kokoro neural voice; how it was made is in [`docs/video-narration.md`](docs/video-narration.md).
+
 ## Free models
 
 All supported models are free. Set at least one key.

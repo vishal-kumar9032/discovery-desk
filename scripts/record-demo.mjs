@@ -1,8 +1,13 @@
 // Records the demo video: drives the app in headless Chrome, paced to the
 // narration clips, and writes a silent screen recording plus the start time
 // of each narration segment.
+// The model answers are replayed from docs/live-responses.json: real answers the
+// live site's models (Groq, through /api/ai) gave for the sample interviews, so
+// the screens show real model output without spending free quota on every take.
 //   DRY=1 node scripts/record-demo.mjs          -> fast run, prints what the screens say
-//   CLIPS=dir OUT=dir node scripts/record-demo.mjs -> records OUT/screen.webm and OUT/timeline.json
+//   CLIPS=dir OUT=dir node scripts/record-demo.mjs -> records OUT/frames.ffconcat and OUT/timeline.json
+// If the fixture has no "drafts" answer yet, the run writes OUT/drafts-payload.json
+// (send it to the live /api/ai with scripts/capture-live.mjs) and stops at the drafts.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -17,8 +22,14 @@ const puppeteer = (await import('puppeteer-core')).default;
 const chromium = (await import('@sparticuz/chromium')).default;
 const executablePath = await chromium.executablePath();
 
-// Server with no model keys: the offline rules engine reads the interviews.
+// Local server for the page; /api/status and /api/ai are answered from the recording.
 for (const k of ['GROQ_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'OLLAMA_URL']) delete process.env[k];
+const fixture = JSON.parse(readFileSync(process.env.AI_FIXTURE || new URL('../docs/live-responses.json', import.meta.url), 'utf8'));
+const STATUS = { ok: true, mode: 'ai', ai: { provider: 'groq', model: 'openai/gpt-oss-120b', label: 'Groq', plan: 'free', chain: [
+  { provider: 'groq', label: 'Groq', model: 'openai/gpt-oss-120b' },
+  { provider: 'gemini', label: 'Gemini', model: 'gemini-3.5-flash-lite' },
+  { provider: 'openrouter', label: 'OpenRouter', model: 'openrouter/free' },
+] } };
 const srv = createServer().listen(0, '127.0.0.1');
 await new Promise((r) => srv.once('listening', r));
 const base = `http://127.0.0.1:${srv.address().port}/`;
@@ -26,6 +37,23 @@ const base = `http://127.0.0.1:${srv.address().port}/`;
 const W = 1600, H = 900;
 const browser = await puppeteer.launch({ executablePath, args: [...chromium.args, `--window-size=${W},${H}`], headless: true, defaultViewport: { width: W, height: H, deviceScaleFactor: 1.2 } });
 const page = await browser.newPage();
+await page.setRequestInterception(true);
+page.on('request', async (req) => {
+  const url = new URL(req.url());
+  if (url.pathname === '/api/status') return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(STATUS) });
+  if (url.pathname !== '/api/ai') return req.continue();
+  const { task, payload } = JSON.parse(req.postData());
+  const key = task === 'extract' ? `extract:${payload.interview.id}` : task;
+  const hit = fixture.answers[key];
+  if (!hit) {
+    if (task === 'drafts') writeFileSync(join(OUT, 'drafts-payload.json'), JSON.stringify(payload, null, 1));
+    console.log(`no recorded answer for ${key}; payload saved`);
+    return req.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ ok: false, error: `No recorded answer for ${key}` }) });
+  }
+  // Roughly the time the live models took.
+  await new Promise((r) => setTimeout(r, DRY ? 0 : task === 'extract' ? 1400 : 2200));
+  return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ...hit }) });
+});
 await page.evaluateOnNewDocument(() => {
   const add = () => {
     if (document.getElementById('demo-cursor')) return;
@@ -123,7 +151,7 @@ await segment('02-setup', async () => {
   await moveTo('textarea');
   await sleep(4000);
   await scrollBy(450, 3000);
-  await moveTo('input[name="engine"][value="offline"]');
+  await moveTo('.engine-box');
   await sleep(2000);
 });
 
@@ -144,8 +172,10 @@ await segment('04-review', async () => {
   await page.keyboard.press('Escape');
   await sleep(600);
   const firstId = await page.$eval('[data-action="edit"]', (b) => b.dataset.id);
+  info.review = await mainText();
+  if (DRY) console.log('--- review\n' + info.review.slice(0, 3000));
   await press(`[data-action="edit"][data-id="${firstId}"]`, 500);
-  await typeInto('#edit-title', 'Chasing clients for money feels awkward');
+  await typeInto('#edit-title', 'Loses 2 to 4 hours a week chasing payments');
   await press(`[data-action="save-edit"][data-id="${firstId}"]`, 900);
   const ids = await page.$$eval('[data-action="accept"]', (bs) => bs.map((b) => b.dataset.id));
   info.rejected = await page.$eval(`article.theme [data-action="reject"][data-id="${ids[1]}"]`, (b) => b.closest('article').innerText.split('\n').slice(0, 3).join(' | '));
@@ -160,6 +190,7 @@ await segment('05-challenge', async () => {
   await page.waitForFunction(() => /argues against/i.test(document.querySelector('#main').innerText));
   info.challenge = await mainText();
   const items = await page.$$eval('[data-action="respond"][data-kind="noted"]', (bs) => bs.map((b) => ({ id: b.dataset.id, text: b.closest('article, .contra, li, div.card') ? b.closest('article, .contra, li, div.card').innerText : '' })));
+  if (DRY) console.log('--- challenge items\n' + items.map((i) => i.id + ': ' + i.text.replace(/\n/g, ' | ').slice(0, 300)).join('\n'));
   const dismissId = (items.find((i) => /retainer/i.test(i.text)) || items[0]).id;
   const changeId = (items.find((i) => i.id !== dismissId && /\$15|hundred rupees/i.test(i.text)) || items.find((i) => i.id !== dismissId)).id;
   await moveTo(`[data-action="dismiss"][data-id="${dismissId}"]`);
@@ -178,6 +209,7 @@ await segment('06-decide', async () => {
   await press('[data-action="to-decide"]', 1200);
   await page.waitForSelector('.verdict');
   info.verdict = await page.$eval('.verdict', (el) => el.innerText);
+  if (DRY) console.log('--- rejected: ' + info.rejected + '\n--- verdict\n' + info.verdict);
   await moveTo('.verdict .why');
   await sleep(4500);
   await press('[data-action="draft"]', 600);

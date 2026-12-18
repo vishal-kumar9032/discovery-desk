@@ -1,0 +1,539 @@
+{
+ "base": "https://discovery-desk-ruby.vercel.app/",
+ "answers": {
+  "extract:I2": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "Maybe an hour, an hour and a half. It's not the time, it's the mental load. It sits in my head the whole week and I lose focus on actual work.",
+     "summary": "Loses ~1‑1.5h weekly mental load",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "pain",
+     "quote": "Last month a US client paid 52 days late. Wise transfer, so the money itself was easy, the delay was the issue.",
+     "summary": "Late payment caused significant delay",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "I set a reminder in Google Calendar, then wrote an email, then another one a week later. I copy-paste from an old email and change the amounts.",
+     "summary": "Uses calendar reminders and manual email follow‑ups",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "Right now I find that out by checking my bank app.",
+     "summary": "Checks bank app to confirm payment",
+     "stance": "neutral",
+     "strength": 1
+    },
+    {
+     "type": "wtp",
+     "quote": "For ₹499 a month? Probably yes, if it also tracked which invoices are paid.",
+     "summary": "Willing to pay ₹499/month with tracking feature",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "wtp",
+     "quote": "I would want to see every message before it goes. Some clients I can push, some I really can't.",
+     "summary": "Wants approval before messages sent",
+     "stance": "neutral",
+     "strength": 1
+    }
+   ],
+   "usage": {
+    "in": 774,
+    "out": 421
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:24.785Z"
+  },
+  "extract:I1": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "Net 30 on paper, but most of my clients pay after 45 or 60 days. One startup took four months last year.",
+     "summary": "Clients pay 45‑60 days, sometimes 4 months",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "pain",
+     "quote": "It eats about three hours every week, sometimes more at quarter end.",
+     "summary": "Spends ~3 hrs weekly chasing payments",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "pain",
+     "quote": "Awkward. I hate sounding like a debt collector with people I want repeat work from.",
+     "summary": "Feels awkward chasing payments",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "Every Monday morning I open my spreadsheet, check who hasn't paid, and write reminder emails one by one.",
+     "summary": "Manual spreadsheet + email reminders",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "I tried Zoho Invoice's reminders but the tone was so robotic that a client actually asked me if I was angry. I switched it off after a week.",
+     "summary": "Tried Zoho reminders, stopped due to tone",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "If it saved me those Monday mornings and sounded like me, I'd happily pay five hundred rupees a month. Maybe even a thousand if it worked with WhatsApp.",
+     "summary": "Willing to pay ₹500‑₹1000/month",
+     "stance": "supports",
+     "strength": 3
+    }
+   ],
+   "usage": {
+    "in": 847,
+    "out": 478
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:25.445Z"
+  },
+  "extract:I3": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "Cash flow is a problem, the chasing is not.",
+     "summary": "Cash flow issue, chasing not problematic",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "Hardly any. Maybe fifteen minutes a month, one email to the accounts person when it crosses 60 days.",
+     "summary": "Spends ~15 min/month sending one reminder email",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "No, honestly that's not worth it for me.",
+     "summary": "Would not pay ₹499 for reminder tool",
+     "stance": "contradicts",
+     "strength": 2
+    }
+   ],
+   "usage": {
+    "in": 736,
+    "out": 348
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:25.490Z"
+  },
+  "extract:I4": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "I must send that line twenty times a week. It's a lot of time, I'd say four hours a week easily, because people reply with excuses and I have to keep track of who promised what.",
+     "summary": "Spends ~4 hrs weekly chasing invoices",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "pain",
+     "quote": "Screenshots and a notes app. It's a mess. Last month I forgot to follow up on one invoice for ₹18,000 and only noticed after two months.",
+     "summary": "Tracking invoices is chaotic, missed payments",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "workaround",
+     "quote": "I bill around 12 clients, all small businesses and creators. I make invoices in Excel and send them on WhatsApp because nobody reads email.",
+     "summary": "Uses Excel + WhatsApp for invoicing",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "Then I chase on WhatsApp. \"Hi sir, just a gentle reminder.\"",
+     "summary": "Manually sends reminder messages on WhatsApp",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "A list that tells me who owes what and drafts the WhatsApp message. I don't want it to send by itself because some of these are friends of friends.",
+     "summary": "Wants draft messages, not auto‑send",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "₹499 is fine. I lose more than that when I forget one invoice. But it has to do WhatsApp, email alone is useless for my clients.",
+     "summary": "Willing to pay ₹499 monthly",
+     "stance": "supports",
+     "strength": 3
+    }
+   ],
+   "usage": {
+    "in": 758,
+    "out": 405
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:26.302Z"
+  },
+  "extract:I5": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "Before retainers I chased all the time, it was horrible.",
+     "summary": "Spent many hours chasing payments",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "workaround",
+     "quote": "I moved everyone to monthly retainers last year, paid in advance through Razorpay payment links. No work starts until the link is paid.",
+     "summary": "Uses advance retainers via Razorpay",
+     "stance": "contradicts",
+     "strength": 3
+    },
+    {
+     "type": "workaround",
+     "quote": "Razorpay even sends its own reminder.",
+     "summary": "Razorpay auto‑reminds clients",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "I wouldn't, I don't need it. Maybe newer freelancers would, people who can't ask for advance yet.",
+     "summary": "Refuses to pay for tool",
+     "stance": "contradicts",
+     "strength": 3
+    }
+   ],
+   "usage": {
+    "in": 690,
+    "out": 315
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:26.315Z"
+  },
+  "extract:I7": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "I chased payments every week. It was miserable, I remember spending Sunday evenings writing reminders.",
+     "summary": "Spent weekly time chasing payments",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "workaround",
+     "quote": "The studio's account manager handles invoices and follow-ups, I just do the design work.",
+     "summary": "Delegates invoicing to account manager",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "The studio uses Zoho Books and they seem happy with it.",
+     "summary": "Uses Zoho Books for invoicing",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "Not today, I don't invoice anyone. The studio uses Zoho Books and they seem happy with it.",
+     "summary": "Would not pay for tool now",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "pain",
+     "quote": "The bigger issue was clients disappearing after delivery. A reminder doesn't help if they've ghosted you.",
+     "summary": "Clients ghost after delivery",
+     "stance": "contradicts",
+     "strength": 2
+    }
+   ],
+   "usage": {
+    "in": 684,
+    "out": 322
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:27.169Z"
+  },
+  "extract:I6": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "Probably two hours. I have a Notion board with columns: sent, reminded once, reminded twice, escalated. Every few days I go through it.",
+     "summary": "Spends ~2 hrs weekly tracking invoices",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "pain",
+     "quote": "Writing the third reminder. The first one is easy. By the third one I'm angry, and I spend twenty minutes making the email sound calm.",
+     "summary": "20 mins angry to craft third reminder",
+     "stance": "supports",
+     "strength": 3
+    },
+    {
+     "type": "workaround",
+     "quote": "I have a Notion board with columns: sent, reminded once, reminded twice, escalated.",
+     "summary": "Uses Notion board to track reminders",
+     "stance": "neutral",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "I looked at a few invoicing apps. They're built for agencies, with too many features, and they cost like $15 a month which is too much for me.",
+     "summary": "Tried invoicing apps, found them expensive",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "Two to three hundred rupees a month feels right. ₹499 is a stretch unless it also makes the invoice and does GST properly.",
+     "summary": "Willing to pay 200‑300 ₹, 499 ₹ only if extra features",
+     "stance": "supports",
+     "strength": 3
+    }
+   ],
+   "usage": {
+    "in": 734,
+    "out": 361
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:25:27.246Z"
+  },
+  "extract:I8": {
+   "result": [
+    {
+     "type": "pain",
+     "quote": "I hate doing it.",
+     "summary": "Dislikes chasing late payments",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "pain",
+     "quote": "Maybe a hundred, two hundred rupees. Not five hundred for something that just reminds me.",
+     "summary": "Wants low cost reminder tool",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "workaround",
+     "quote": "I call them, I don't email, because they respect a phone call.",
+     "summary": "Uses phone calls to chase payments",
+     "stance": "neutral",
+     "strength": 1
+    },
+    {
+     "type": "workaround",
+     "quote": "Maybe a reminder for me, telling me whom to call and what they promised last time.",
+     "summary": "Needs reminder of client promises",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "Maybe a hundred, two hundred rupees. Not five hundred for something that just reminds me.",
+     "summary": "Willing to pay up to ₹200",
+     "stance": "supports",
+     "strength": 2
+    },
+    {
+     "type": "wtp",
+     "quote": "Not five hundred for something that just reminds me.",
+     "summary": "₹499 too high",
+     "stance": "contradicts",
+     "strength": 2
+    },
+    {
+     "type": "pain",
+     "quote": "They pay late, 90 days sometimes.",
+     "summary": "Clients pay very late",
+     "stance": "supports",
+     "strength": 1
+    },
+    {
+     "type": "pain",
+     "quote": "I hate doing it.",
+     "summary": "Time-consuming task",
+     "stance": "supports",
+     "strength": 2
+    }
+   ],
+   "usage": {
+    "in": 721,
+    "out": 316
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-20b",
+   "at": "2026-12-18T04:25:27.825Z"
+  },
+  "group": {
+   "result": [
+    {
+     "title": "Spends 2-4 hrs weekly chasing payments",
+     "ids": [
+      "F2",
+      "F16",
+      "F26",
+      "F31",
+      "F22"
+     ]
+    },
+    {
+     "title": "Clients pay very late (45‑60+ days)",
+     "ids": [
+      "F1",
+      "F42",
+      "F8"
+     ]
+    },
+    {
+     "title": "Awkward or stressful chasing payments",
+     "ids": [
+      "F3",
+      "F36",
+      "F27"
+     ]
+    },
+    {
+     "title": "Invoice tracking is chaotic/missed",
+     "ids": [
+      "F17"
+     ]
+    },
+    {
+     "title": "Manual spreadsheets & email reminders",
+     "ids": [
+      "F4",
+      "F9",
+      "F18",
+      "F19",
+      "F28"
+     ]
+    },
+    {
+     "title": "Zoho‑based reminders tone issues",
+     "ids": [
+      "F5",
+      "F33"
+     ]
+    },
+    {
+     "title": "Razorpay/advance retainers auto‑reminders",
+     "ids": [
+      "F23",
+      "F24"
+     ]
+    },
+    {
+     "title": "Minimal effort reminders (15 min/month, calls)",
+     "ids": [
+      "F14",
+      "F38"
+     ]
+    },
+    {
+     "title": "Prefers draft messages, not auto‑send",
+     "ids": [
+      "F20",
+      "F39"
+     ]
+    },
+    {
+     "title": "Willing to pay ₹500‑₹1000/month",
+     "ids": [
+      "F6",
+      "F11",
+      "F21",
+      "F30",
+      "F40"
+     ]
+    },
+    {
+     "title": "Refuses to pay ₹499 for reminder tool",
+     "ids": [
+      "F15",
+      "F25",
+      "F34",
+      "F41"
+     ]
+    },
+    {
+     "title": "WTP neutral – wants approval before messages",
+     "ids": [
+      "F12"
+     ]
+    }
+   ],
+   "usage": {
+    "in": 1053,
+    "out": 944
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:29:21.750Z"
+  },
+  "drafts": {
+   "result": {
+    "questions": [
+     {
+      "question": "Can you walk me through the last time you dealt with a client who missed a payment deadline? What steps did you take and how long did it take?",
+      "why": "Clarifies actual time spent versus reported hours"
+     },
+     {
+      "question": "When you use tools like Zoho or Razorpay that send automatic reminders, how often do you still need to follow up manually?",
+      "why": "Tests if existing automation truly eliminates the problem"
+     },
+     {
+      "question": "Tell me about a situation where a client disappeared after delivery—how did you handle the follow‑up and what was the outcome?",
+      "why": "Explores whether reminders would have helped in ghosting cases"
+     },
+     {
+      "question": "What factors influence your decision to pay for an invoicing or reminder service, and can you recall a price point that felt acceptable?",
+      "why": "Probes price sensitivity and past willingness to pay"
+     },
+     {
+      "question": "Describe a time you delegated invoicing or payment follow‑up to someone else—what was the process and how effective was it?",
+      "why": "Assesses if delegation removes the need for a tool"
+     }
+    ],
+    "email": {
+     "subject": "Quick follow‑up chat?",
+     "body": "Hi {first name},\n\nI hope you’re well. I’m revisiting some of the challenges we discussed around payment follow‑ups and would love a brief 15‑minute call to hear more about your recent experiences. Would you have time this week?\n\nThanks,\n{your name}"
+    }
+   },
+   "usage": {
+    "in": 1005,
+    "out": 347
+   },
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "at": "2026-12-18T04:33:17.949Z"
+  }
+ },
+ "capturedAt": "2026-12-18T04:25:29.193Z",
+ "draftsPayloadNote": "drafts answered for the decisions made in scripts/record-demo.mjs"
+}
